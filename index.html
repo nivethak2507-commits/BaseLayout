@@ -138,14 +138,17 @@
             </div>
           </section>
           <div class="canvas-frame">
-            <canvas
-              id="game-canvas"
-              aria-label="Interactive 18 by 12 settlement grid. Use arrow keys to select a tile and Enter to place a chosen building."
-              role="application"
-              tabindex="0"
-            >
-              Your browser does not support HTML Canvas.
-            </canvas>
+            <div class="canvas-scroll-area">
+              <canvas
+                id="game-canvas"
+                aria-label="Interactive 18 by 12 settlement grid. Tap or click a tile to select or place a building. Use arrow keys and Enter for keyboard controls."
+                role="application"
+                tabindex="0"
+              >
+                Your browser does not support HTML Canvas.
+              </canvas>
+            </div>
+            <div class="map-scroll-hint" aria-hidden="true">SWIPE MAP ↔</div>
             <div class="map-caption" aria-hidden="true">
               <span class="caption-marker"></span>
               <span>SETTLEMENT ZONE</span>
@@ -161,7 +164,7 @@
             <span>18 × 12 <i>·</i> GRID</span>
           </div>
           <div class="world-footer">
-            <span><span class="key-hint">CLICK</span> a tile to select <span class="key-hint key-hint-secondary">ENTER</span> to build</span>
+            <span><span class="key-hint">TAP / CLICK</span> a tile to select or place <span class="key-hint key-hint-secondary">ARROWS + ENTER</span> keyboard controls</span>
             <span class="world-footer-right">
               <button class="return-button" type="button" data-action="home">← Main menu</button>
               <span>MAP SIZE <strong>18 × 12</strong></span>

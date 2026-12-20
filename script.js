@@ -1526,6 +1526,7 @@ class BoardInput {
 
     canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
     canvas.addEventListener("pointerleave", () => this.handlePointerLeave());
+    canvas.addEventListener("pointercancel", () => this.handlePointerLeave());
     canvas.addEventListener("click", (event) => this.handleCanvasClick(event));
     canvas.addEventListener("keydown", (event) => this.handleCanvasKeyDown(event));
   }
@@ -1539,7 +1540,7 @@ class BoardInput {
 
     this.updateBuildingInfo(this.state.activeBuilding);
     this.statusElement.textContent = this.state.activeBuilding
-      ? `${BUILDING_TYPES[this.state.activeBuilding].label} selected. Hover the grid to preview; click to place.`
+      ? `${BUILDING_TYPES[this.state.activeBuilding].label} selected. Choose a tile to preview and place.`
       : "Choose a structure, then select an open tile.";
     this.renderer.render();
   }
@@ -1639,7 +1640,7 @@ class BoardInput {
       this.updatePlacementPreview(null);
       this.updateCellReadout();
       this.statusElement.textContent = this.state.activeBuilding
-        ? `Placement cancelled: click inside the grid to place ${BUILDING_TYPES[this.state.activeBuilding].label}.`
+        ? `Placement cancelled: tap or click inside the grid to place ${BUILDING_TYPES[this.state.activeBuilding].label}.`
         : "Select a tile inside the settlement grid.";
       this.renderer.render();
       return;
@@ -1820,7 +1821,7 @@ class TrainingTutorial {
       "place-house": {
         number: "STEP 2 OF 5",
         title: "Place it on the grid",
-        message: "Move over a clear tile beside the Command Post. A green preview is valid; the +2 adjacency preview shows your bonus. Click to place, or use arrow keys and Enter.",
+        message: "Choose a clear tile beside the Command Post. Green marks valid spaces and +2 shows the adjacency bonus. Tap or click to place, or use arrow keys and Enter.",
         target: ".canvas-frame",
       },
       resources: {

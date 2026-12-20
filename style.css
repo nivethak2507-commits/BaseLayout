@@ -1223,6 +1223,15 @@ button {
   background: #263d2b;
 }
 
+.canvas-scroll-area {
+  width: 100%;
+  overflow: hidden;
+}
+
+.map-scroll-hint {
+  display: none;
+}
+
 .placement-preview {
   position: absolute;
   z-index: 4;
@@ -1309,7 +1318,7 @@ button {
 
 .category-tab {
   --category-accent: #a4b09f;
-  min-height: 29px;
+  min-height: 38px;
   padding: 0 10px;
   border: 1px solid #354438;
   border-radius: 5px;
@@ -2312,7 +2321,7 @@ body.reduce-motion *::after {
   }
 
   .category-tab {
-    min-height: 32px;
+    min-height: 42px;
     font-size: 10px;
   }
 
@@ -2563,7 +2572,7 @@ body.reduce-motion *::after {
 
   .category-tab {
     flex: 1 1 calc(50% - 6px);
-    min-height: 38px;
+    min-height: 44px;
   }
 
   #game-canvas {
@@ -2585,6 +2594,89 @@ body.reduce-motion *::after {
     align-items: flex-end;
     flex-direction: column-reverse;
     gap: 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .overview-card,
+  #level-objectives-card,
+  .version-label {
+    grid-column: 1 / -1;
+  }
+
+  .resources-card {
+    grid-column: 1;
+  }
+
+  .next-step-card {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .return-button,
+  .tutorial-button,
+  .tutorial-skip,
+  .completion-menu {
+    min-height: 44px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .resources-card,
+  .next-step-card {
+    grid-column: 1;
+  }
+
+  .canvas-scroll-area {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .map-scroll-hint {
+    position: absolute;
+    z-index: 3;
+    top: 10px;
+    right: 10px;
+    display: block;
+    padding: 6px 8px;
+    border: 1px solid rgb(219 236 210 / 16%);
+    border-radius: 5px;
+    background: rgb(18 28 20 / 82%);
+    color: #c3d0c0;
+    font-family: var(--mono);
+    font-size: 7px;
+    letter-spacing: 0.06em;
+    pointer-events: none;
+  }
+
+  #game-canvas {
+    width: max(100%, 504px);
+    min-width: 504px;
+    height: 336px;
+  }
+
+  .category-tab {
+    min-height: 44px;
+  }
+
+  .build-option {
+    min-height: 46px;
   }
 }
 
