@@ -233,6 +233,11 @@
               </div>
               <span id="objective-progress" class="objective-progress">0 / 3</span>
             </div>
+            <div id="level-timer" class="level-timer" role="timer" aria-label="Time remaining" hidden>
+              <span class="timer-label">TIME REMAINING</span>
+              <strong id="timer-value">03:00</strong>
+              <span id="timer-warning" class="timer-warning" role="status" aria-live="polite" hidden></span>
+            </div>
             <div id="training-tutorial">
               <p id="tutorial-step" class="tutorial-step">STEP 1 OF 5</p>
               <h3 id="tutorial-title" class="tutorial-title">Choose a building</h3>
@@ -288,6 +293,9 @@
         <button id="continue-after-completion" class="dialog-primary" type="button">
           Continue building <span>→</span>
         </button>
+        <button id="retry-after-timeout" class="dialog-primary" type="button" data-action="retry" hidden>
+          Retry Level <span>↻</span>
+        </button>
         <button class="completion-menu" type="button" data-action="home">Return to main menu</button>
       </dialog>
 
@@ -326,7 +334,7 @@
             <span class="level-number">02</span>
             <span class="level-details">
               <strong>Advanced Strategy</strong>
-              <small>Navigate rocky plots and moving patrol routes, stretch supplies, and plan every adjacency.</small>
+              <small>Race the three-minute patrol window, navigate blocked plots, and plan every adjacency.</small>
               <span class="level-difficulty">
                 <span class="difficulty-label">Difficulty</span>
                 <strong>Advanced</strong>

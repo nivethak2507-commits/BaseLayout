@@ -935,6 +935,10 @@ button {
   transition: filter 160ms ease, transform 160ms ease;
 }
 
+.dialog-primary[hidden] {
+  display: none;
+}
+
 .dialog-primary:hover {
   transform: translateY(-1px);
   filter: brightness(1.08);
@@ -961,6 +965,17 @@ button {
   color: #d7f294;
   font-size: 25px;
   box-shadow: 0 0 26px rgb(196 229 130 / 15%);
+}
+
+.completion-dialog.timed-out .completion-emblem {
+  border-color: #9c624a;
+  background: #422b25;
+  color: #ffbf91;
+  box-shadow: 0 0 26px rgb(229 127 84 / 16%);
+}
+
+.completion-dialog.timed-out .completion-stats strong {
+  color: #ffbf91;
 }
 
 .completion-dialog > .eyebrow {
@@ -1733,6 +1748,78 @@ button {
 
 .objective-heading h2 {
   font-size: 12px;
+}
+
+.level-timer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px solid #40563b;
+  border-radius: 6px;
+  background: rgb(25 36 26 / 72%);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.level-timer[hidden] {
+  display: none;
+}
+
+.timer-label {
+  color: #9aa895;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.level-timer strong {
+  color: #d3eb9a;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-warning {
+  grid-column: 1 / -1;
+  color: #f0c16d;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.timer-warning[hidden] {
+  display: none;
+}
+
+.level-timer.timer-warning-active {
+  border-color: #9b7643;
+  background: rgb(61 48 30 / 62%);
+}
+
+.level-timer.timer-warning-active strong {
+  color: #f0c16d;
+}
+
+.level-timer.timer-critical-active {
+  border-color: #b65f48;
+  background: rgb(67 37 31 / 72%);
+  animation: timer-alert 1.2s ease-in-out infinite alternate;
+}
+
+.level-timer.timer-critical-active strong,
+.level-timer.timer-critical-active .timer-warning {
+  color: #ff9a79;
+}
+
+@keyframes timer-alert {
+  from {
+    box-shadow: 0 0 0 rgb(230 112 78 / 0%);
+  }
+
+  to {
+    box-shadow: 0 0 15px rgb(230 112 78 / 20%);
+  }
 }
 
 .objective-progress {

@@ -162,8 +162,9 @@ const LEVELS = Object.freeze({
   }),
   "advanced-strategy": Object.freeze({
     name: "Advanced Strategy",
-    description: "Navigate rocky terrain and timed patrol routes, stretch supplies, and plan every adjacency.",
+    description: "Complete your objectives in three minutes while navigating rocky terrain and patrol routes.",
     difficulty: "Advanced",
+    timeLimitSeconds: 180,
     startingResources: Object.freeze({ timber: 110, stone: 80, rations: 40 }),
     startingBuildings: Object.freeze([
       { type: "command", column: 8, row: 5 },
@@ -253,6 +254,7 @@ class GameState {
       }
     }
     this.elapsedTime = 0;
+    this.timeRemaining = level.timeLimitSeconds ?? null;
     this.activeBuilding = null;
     this.selectedCell = null;
     this.hoveredCell = null;
@@ -260,6 +262,7 @@ class GameState {
     this.score = 0;
     this.adjacencyScore = 0;
     this.levelCompleted = false;
+    this.timeExpired = false;
     this.buildings = level.startingBuildings.map(({ type, column, row }) => {
       const definition = type === "command"
         ? { category: "command", columns: 2, rows: 2 }
@@ -284,6 +287,17 @@ class GameState {
   update(deltaTime) {
     this.elapsedTime += deltaTime;
     let produced = false;
+    let timerChanged = false;
+
+    if (this.timeRemaining !== null && !this.levelCompleted && !this.timeExpired) {
+      const previousDisplayedTime = Math.ceil(this.timeRemaining);
+      this.timeRemaining = Math.max(0, this.timeRemaining - deltaTime);
+      timerChanged = Math.ceil(this.timeRemaining) !== previousDisplayedTime;
+      if (this.timeRemaining === 0) {
+        this.timeExpired = true;
+        timerChanged = true;
+      }
+    }
 
     for (const building of this.buildings) {
       const production = BUILDING_TYPES[building.type]?.production;
@@ -312,7 +326,7 @@ class GameState {
         blockerMoved = true;
       }
     }
-    return produced || blockerMoved;
+    return produced || blockerMoved || timerChanged;
   }
 
   setSettings({ showGrid, ambientMotion }) {
@@ -531,6 +545,10 @@ class GameState {
   }
 
   placeBuilding(type, cell) {
+    if (this.timeExpired) {
+      return { placed: false, message: "Time has expired. Retry the level to place buildings." };
+    }
+
     const definition = BUILDING_TYPES[type];
     const error = this.getPlacementError(type, cell.column, cell.row);
     if (error) {
@@ -1542,14 +1560,7 @@ class Game {
       (result, state) => {
         this.tutorial.handleBuildingPlaced(result, state);
         if (result.levelCompleted) {
-          this.stop();
-          completionElements.title.textContent = `${state.level.name} complete!`;
-          completionElements.score.textContent = String(state.adjacencyScore);
-          const objectiveCount = state.getLevelObjectives().length;
-          completionElements.objectives.textContent = `${objectiveCount} / ${objectiveCount}`;
-          completionElements.levelLabel.textContent =
-            `LEVEL ${state.levelId === "training-base" ? "1" : "2"} · ${state.level.name.toUpperCase()}`;
-          completionElements.dialog.showModal();
+          this.finishLevel(true);
         }
       },
     );
@@ -1593,6 +1604,9 @@ class Game {
       : Math.min((time - this.lastFrameTime) / 1000, 0.05);
     this.lastFrameTime = time;
     this.update(deltaTime);
+    if (!this.running) {
+      return;
+    }
     this.render();
     this.scheduleFrame();
   }
@@ -1602,6 +1616,35 @@ class Game {
       this.onStateChanged(this.state);
       this.input.updatePlacementPreview(this.state.previewCell);
     }
+    if (this.state.timeExpired && this.running) {
+      this.finishLevel(false);
+    }
+  }
+
+  finishLevel(completed) {
+    this.stop();
+    const state = this.state;
+    const elements = this.completionElements;
+    const objectiveCount = state.getLevelObjectives().length;
+    const completedCount = state.getLevelObjectives()
+      .filter((objective) => objective.complete)
+      .length;
+    const levelNumber = state.levelId === "training-base" ? "1" : "2";
+
+    elements.dialog.classList.toggle("timed-out", !completed);
+    elements.emblem.textContent = completed ? "✓" : "!";
+    elements.levelLabel.textContent = completed
+      ? `LEVEL ${levelNumber} · ${state.level.name.toUpperCase()}`
+      : "TIME EXPIRED";
+    elements.title.textContent = completed ? `${state.level.name} complete!` : "The frontier was lost";
+    elements.description.textContent = completed
+      ? "You completed every building and adjacency objective. Your settlement is ready to grow."
+      : "The patrol window closed before every objective was complete. Review your layout and try again.";
+    elements.objectives.textContent = `${completedCount} / ${objectiveCount}`;
+    elements.score.textContent = String(state.adjacencyScore);
+    elements.continueButton.hidden = !completed;
+    elements.retryButton.hidden = completed;
+    elements.dialog.showModal();
   }
 
   render() {
@@ -1665,6 +1708,9 @@ function updateLevelObjectives(state) {
   const objectiveEyebrow = requireElement("#objectives-eyebrow", HTMLElement);
   const objectiveTitle = requireElement("#objectives-title", HTMLElement);
   const objectiveProgress = requireElement("#objective-progress", HTMLElement);
+  const levelTimer = requireElement("#level-timer", HTMLElement);
+  const timerValue = requireElement("#timer-value", HTMLElement);
+  const timerWarning = requireElement("#timer-warning", HTMLElement);
   const levelHint = requireElement("#objective-level-hint", HTMLElement);
   const blockerStatus = requireElement("#blocker-status", HTMLElement);
   const completionMessage = requireElement("#objectives-complete", HTMLElement);
@@ -1699,6 +1745,27 @@ function updateLevelObjectives(state) {
       `Amber lanes are reserved. Red arrows show the blocked cell and next step. ${blockerPositions}. Patrols move every ${interval} seconds.`;
   }
   objectiveProgress.textContent = `${completeCount} / ${objectives.length}`;
+  levelTimer.hidden = state.timeRemaining === null;
+  if (state.timeRemaining !== null) {
+    const secondsRemaining = Math.ceil(state.timeRemaining);
+    const minutes = Math.floor(secondsRemaining / 60);
+    const seconds = secondsRemaining % 60;
+    timerValue.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    const isCritical = secondsRemaining <= 30;
+    const isWarning = secondsRemaining <= 60;
+    levelTimer.classList.toggle("timer-warning-active", isWarning && !isCritical);
+    levelTimer.classList.toggle("timer-critical-active", isCritical);
+    timerWarning.hidden = !isWarning;
+    timerWarning.textContent = isCritical
+      ? "Critical: 30 seconds or less remaining."
+      : isWarning
+        ? "Warning: one minute or less remains."
+        : "";
+  } else {
+    levelTimer.classList.remove("timer-warning-active", "timer-critical-active");
+    timerWarning.hidden = true;
+    timerWarning.textContent = "";
+  }
   completionMessage.hidden = !state.levelCompleted;
   completionMessage.textContent = isTraining
     ? "All training objectives complete. Your base is ready to grow."
@@ -1879,6 +1946,13 @@ function initializeMenu(game) {
         levelsDialog.close();
         showGame();
         break;
+      case "retry":
+        if (game.completionElements.dialog.open) {
+          game.completionElements.dialog.close();
+        }
+        selectedLevel = game.state.levelId;
+        showGame();
+        break;
       case "close-dialog":
         target.closest("dialog")?.close();
         break;
@@ -1955,11 +2029,14 @@ const tutorialElements = {
 };
 const completionElements = {
   dialog: requireElement("#level-complete-dialog", HTMLDialogElement),
+  emblem: requireElement(".completion-emblem", HTMLElement),
   levelLabel: requireElement("#completion-level-label", HTMLElement),
   title: requireElement("#completion-title", HTMLElement),
+  description: requireElement("#completion-description", HTMLElement),
   objectives: requireElement("#completion-objectives", HTMLElement),
   score: requireElement("#completion-score", HTMLElement),
   continueButton: requireElement("#continue-after-completion", HTMLButtonElement),
+  retryButton: requireElement("#retry-after-timeout", HTMLButtonElement),
 };
 const game = new Game(
   canvas,
