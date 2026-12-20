@@ -1,27 +1,19 @@
 "use strict";
 
-const BUILDING_TYPES = {
+const BOARD_COLUMNS = 18;
+const BOARD_ROWS = 12;
+
+const BUILDING_TYPES = Object.freeze({
   house: { label: "House", columns: 1, rows: 1 },
   farm: { label: "Farm", columns: 2, rows: 2 },
   watchtower: { label: "Watchtower", columns: 1, rows: 1 },
-};
+});
 
-class Game {
-  constructor(canvas, statusElement, cellReadout) {
-    this.canvas = canvas;
-    this.context = canvas.getContext("2d");
-    if (!this.context) {
-      throw new Error("Unable to initialize the game canvas.");
-    }
-
-    this.statusElement = statusElement;
-    this.cellReadout = cellReadout;
-    this.width = 0;
-    this.height = 0;
+class GameState {
+  constructor() {
+    this.columns = BOARD_COLUMNS;
+    this.rows = BOARD_ROWS;
     this.elapsedTime = 0;
-    this.lastFrameTime = 0;
-    this.columns = 18;
-    this.rows = 12;
     this.showGrid = true;
     this.ambientMotion = true;
     this.activeBuilding = null;
@@ -30,33 +22,6 @@ class Game {
     this.buildings = [
       { type: "command", column: 8, row: 5, columns: 2, rows: 2 },
     ];
-
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(this.canvas);
-    this.canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
-    this.canvas.addEventListener("pointerleave", () => {
-      this.hoveredCell = null;
-      this.updateCellReadout();
-      this.render();
-    });
-    this.canvas.addEventListener("click", (event) => this.handleCanvasClick(event));
-    this.canvas.addEventListener("keydown", (event) => this.handleCanvasKeyDown(event));
-    this.resize();
-  }
-
-  start() {
-    requestAnimationFrame((time) => this.frame(time));
-  }
-
-  frame(time) {
-    const deltaTime = this.lastFrameTime === 0
-      ? 0
-      : Math.min((time - this.lastFrameTime) / 1000, 0.05);
-
-    this.lastFrameTime = time;
-    this.update(deltaTime);
-    this.render();
-    requestAnimationFrame((nextTime) => this.frame(nextTime));
   }
 
   update(deltaTime) {
@@ -65,149 +30,9 @@ class Game {
     }
   }
 
-  render() {
-    const { context, width, height } = this;
-    context.clearRect(0, 0, width, height);
-    this.drawTerrain();
-    if (this.showGrid) {
-      this.drawGrid();
-    }
-    this.drawBuildings();
-    this.drawCellHighlights();
-  }
-
   setSettings({ showGrid, ambientMotion }) {
     this.showGrid = showGrid;
     this.ambientMotion = ambientMotion;
-    this.render();
-  }
-
-  resize() {
-    const bounds = this.canvas.getBoundingClientRect();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-
-    this.width = bounds.width;
-    this.height = bounds.height;
-    this.canvas.width = Math.round(this.width * pixelRatio);
-    this.canvas.height = Math.round(this.height * pixelRatio);
-    this.context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    this.render();
-  }
-
-  getMapBounds() {
-    const tileSize = Math.min(this.width / this.columns, this.height / this.rows);
-    const mapWidth = tileSize * this.columns;
-    const mapHeight = tileSize * this.rows;
-
-    return {
-      tileSize,
-      left: (this.width - mapWidth) / 2,
-      top: (this.height - mapHeight) / 2,
-    };
-  }
-
-  getCellAt(clientX, clientY) {
-    const bounds = this.canvas.getBoundingClientRect();
-    const map = this.getMapBounds();
-    const x = clientX - bounds.left - map.left;
-    const y = clientY - bounds.top - map.top;
-
-    if (x < 0 || y < 0 || x >= this.columns * map.tileSize || y >= this.rows * map.tileSize) {
-      return null;
-    }
-
-    return {
-      column: Math.floor(x / map.tileSize),
-      row: Math.floor(y / map.tileSize),
-    };
-  }
-
-  handlePointerMove(event) {
-    const cell = this.getCellAt(event.clientX, event.clientY);
-    if (cell?.column === this.hoveredCell?.column && cell?.row === this.hoveredCell?.row) {
-      return;
-    }
-
-    this.hoveredCell = cell;
-    this.canvas.style.cursor = cell ? "crosshair" : "default";
-    this.updateCellReadout();
-    this.render();
-  }
-
-  handleCanvasClick(event) {
-    const cell = this.getCellAt(event.clientX, event.clientY);
-    if (!cell) {
-      this.selectedCell = null;
-      this.updateCellReadout();
-      this.statusElement.textContent = "Select a tile inside the settlement grid.";
-      this.render();
-      return;
-    }
-
-    this.selectedCell = cell;
-    if (this.activeBuilding) {
-      this.placeBuilding(cell);
-    } else {
-      const building = this.getBuildingAt(cell.column, cell.row);
-      this.statusElement.textContent = building
-        ? `${this.getBuildingLabel(building.type)} occupies this tile. Choose a structure to build elsewhere.`
-        : "Tile selected. Choose a structure, then select an open tile to place it.";
-    }
-    this.updateCellReadout();
-    this.render();
-  }
-
-  handleCanvasKeyDown(event) {
-    const directions = {
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-    };
-    const direction = directions[event.key];
-
-    if (direction) {
-      event.preventDefault();
-      const current = this.selectedCell || {
-        column: Math.floor(this.columns / 2),
-        row: Math.floor(this.rows / 2),
-      };
-      this.selectedCell = {
-        column: Math.max(0, Math.min(this.columns - 1, current.column + direction[0])),
-        row: Math.max(0, Math.min(this.rows - 1, current.row + direction[1])),
-      };
-      this.updateCellReadout();
-      this.render();
-    } else if (event.key === "Enter" && this.selectedCell && this.activeBuilding) {
-      event.preventDefault();
-      this.placeBuilding(this.selectedCell);
-      this.updateCellReadout();
-      this.render();
-    }
-  }
-
-  updateCellReadout() {
-    const cell = this.hoveredCell || this.selectedCell;
-    if (!cell) {
-      this.cellReadout.textContent = "NO TILE SELECTED";
-      return;
-    }
-
-    this.cellReadout.textContent =
-      `TILE C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}`;
-  }
-
-  setActiveBuilding(type) {
-    this.activeBuilding = BUILDING_TYPES[type] ? type : null;
-    this.canvas.focus({ preventScroll: true });
-
-    if (this.activeBuilding) {
-      this.statusElement.textContent =
-        `${BUILDING_TYPES[this.activeBuilding].label} selected. Click an empty tile to place it.`;
-    } else {
-      this.statusElement.textContent = "Choose a structure, then select an open tile.";
-    }
-    this.render();
   }
 
   getBuildingAt(column, row) {
@@ -219,13 +44,19 @@ class Game {
   }
 
   canPlaceBuilding(type, column, row) {
-    const building = BUILDING_TYPES[type];
-    if (!building || column + building.columns > this.columns || row + building.rows > this.rows) {
+    const definition = BUILDING_TYPES[type];
+    if (!definition
+      || !Number.isInteger(column)
+      || !Number.isInteger(row)
+      || column < 0
+      || row < 0
+      || column + definition.columns > this.columns
+      || row + definition.rows > this.rows) {
       return false;
     }
 
-    for (let y = row; y < row + building.rows; y += 1) {
-      for (let x = column; x < column + building.columns; x += 1) {
+    for (let y = row; y < row + definition.rows; y += 1) {
+      for (let x = column; x < column + definition.columns; x += 1) {
         if (this.getBuildingAt(x, y)) {
           return false;
         }
@@ -234,46 +65,130 @@ class Game {
     return true;
   }
 
-  placeBuilding(cell) {
-    if (!this.activeBuilding) {
-      return;
+  placeBuilding(type, cell) {
+    const definition = BUILDING_TYPES[type];
+    if (!definition) {
+      return { placed: false, message: "Choose a structure before building." };
     }
-    if (!this.canPlaceBuilding(this.activeBuilding, cell.column, cell.row)) {
-      this.statusElement.textContent = "That footprint is occupied or outside the build area. Choose an open tile.";
-      return;
+    if (!this.canPlaceBuilding(type, cell.column, cell.row)) {
+      return {
+        placed: false,
+        message: "That footprint is occupied or outside the build area. Choose an open tile.",
+      };
     }
 
-    const definition = BUILDING_TYPES[this.activeBuilding];
     this.buildings.push({
-      type: this.activeBuilding,
+      type,
       column: cell.column,
       row: cell.row,
       columns: definition.columns,
       rows: definition.rows,
     });
-    this.statusElement.textContent =
-      `${definition.label} placed at C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}.`;
+
+    return {
+      placed: true,
+      message: `${definition.label} placed at C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}.`,
+    };
   }
 
   getBuildingLabel(type) {
-    return type === "command" ? "Command post" : BUILDING_TYPES[type].label;
+    return type === "command" ? "Command post" : BUILDING_TYPES[type]?.label ?? "Building";
+  }
+}
+
+class BoardRenderer {
+  constructor(canvas, state) {
+    this.canvas = canvas;
+    this.state = state;
+    this.context = canvas.getContext("2d");
+    if (!this.context) {
+      throw new Error("Unable to initialize the game canvas.");
+    }
+
+    this.width = 0;
+    this.height = 0;
+    this.pixelRatio = 1;
+  }
+
+  resize() {
+    const bounds = this.canvas.getBoundingClientRect();
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.width = bounds.width;
+    this.height = bounds.height;
+    this.canvas.width = Math.round(this.width * this.pixelRatio);
+    this.canvas.height = Math.round(this.height * this.pixelRatio);
+    this.context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+    this.render();
+  }
+
+  getMapBounds() {
+    const tileSize = Math.min(
+      this.width / this.state.columns,
+      this.height / this.state.rows,
+    );
+    const mapWidth = tileSize * this.state.columns;
+    const mapHeight = tileSize * this.state.rows;
+
+    return {
+      tileSize,
+      left: (this.width - mapWidth) / 2,
+      top: (this.height - mapHeight) / 2,
+    };
+  }
+
+  getCellAt(clientX, clientY) {
+    if (this.width === 0 || this.height === 0) {
+      return null;
+    }
+
+    const bounds = this.canvas.getBoundingClientRect();
+    const map = this.getMapBounds();
+    const x = clientX - bounds.left - map.left;
+    const y = clientY - bounds.top - map.top;
+
+    if (x < 0 || y < 0
+      || x >= this.state.columns * map.tileSize
+      || y >= this.state.rows * map.tileSize) {
+      return null;
+    }
+
+    return {
+      column: Math.floor(x / map.tileSize),
+      row: Math.floor(y / map.tileSize),
+    };
+  }
+
+  render() {
+    if (this.width <= 0 || this.height <= 0) {
+      return;
+    }
+
+    const { context, width, height } = this;
+    context.clearRect(0, 0, width, height);
+    this.drawTerrain();
+    if (this.state.showGrid) {
+      this.drawGrid();
+    }
+    this.drawBuildings();
+    this.drawCellHighlights();
   }
 
   drawTerrain() {
-    const { context, width, height, columns, rows } = this;
+    const { context, width, height } = this;
+    const { columns, rows } = this.state;
     const { tileSize, left, top } = this.getMapBounds();
-    const terrainColors = ["#29452e", "#2c4931", "#2a472f", "#2e4a32"];
+    const colors = ["#29452e", "#2c4931", "#2a472f", "#2e4a32"];
 
     context.fillStyle = "#263f2b";
     context.fillRect(0, 0, width, height);
 
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) {
-        const variation = (column * 7 + row * 11 + column * row) % terrainColors.length;
+        const variation = (column * 7 + row * 11 + column * row) % colors.length;
         const x = left + column * tileSize;
         const y = top + row * tileSize;
 
-        context.fillStyle = terrainColors[variation];
+        context.fillStyle = colors[variation];
         context.fillRect(x, y, tileSize, tileSize);
 
         if ((column * 13 + row * 5) % 17 === 0) {
@@ -300,7 +215,8 @@ class Game {
   }
 
   drawGrid() {
-    const { context, columns, rows } = this;
+    const { context } = this;
+    const { columns, rows } = this.state;
     const { tileSize, left, top } = this.getMapBounds();
 
     context.beginPath();
@@ -322,20 +238,20 @@ class Game {
   }
 
   drawCellHighlights() {
-    const { context } = this;
+    const { context, state } = this;
     const { tileSize, left, top } = this.getMapBounds();
 
-    if (this.hoveredCell) {
-      const type = this.activeBuilding;
-      const canPlace = !type || this.canPlaceBuilding(
+    if (state.hoveredCell) {
+      const type = state.activeBuilding;
+      const canPlace = !type || state.canPlaceBuilding(
         type,
-        this.hoveredCell.column,
-        this.hoveredCell.row,
+        state.hoveredCell.column,
+        state.hoveredCell.row,
       );
       const columns = type ? BUILDING_TYPES[type].columns : 1;
       const rows = type ? BUILDING_TYPES[type].rows : 1;
-      const x = left + this.hoveredCell.column * tileSize;
-      const y = top + this.hoveredCell.row * tileSize;
+      const x = left + state.hoveredCell.column * tileSize;
+      const y = top + state.hoveredCell.row * tileSize;
 
       context.fillStyle = canPlace ? "rgb(194 229 130 / 20%)" : "rgb(220 119 92 / 22%)";
       context.fillRect(x, y, tileSize * columns, tileSize * rows);
@@ -344,9 +260,9 @@ class Game {
       context.strokeRect(x + 1, y + 1, tileSize * columns - 2, tileSize * rows - 2);
     }
 
-    if (this.selectedCell) {
-      const x = left + this.selectedCell.column * tileSize;
-      const y = top + this.selectedCell.row * tileSize;
+    if (state.selectedCell) {
+      const x = left + state.selectedCell.column * tileSize;
+      const y = top + state.selectedCell.row * tileSize;
       context.strokeStyle = "#f4e3a7";
       context.lineWidth = 2;
       context.strokeRect(x + 3, y + 3, tileSize - 6, tileSize - 6);
@@ -356,9 +272,9 @@ class Game {
   }
 
   drawBuildings() {
-    for (const building of this.buildings) {
+    for (const building of this.state.buildings) {
       if (building.type === "command") {
-        this.drawCommandPost();
+        this.drawCommandPost(building);
       } else {
         this.drawPlacedBuilding(building);
       }
@@ -424,20 +340,20 @@ class Game {
     context.strokeRect(x + margin, y + margin, width - margin * 2, height - margin * 2);
   }
 
-  drawCommandPost() {
-    const { context } = this;
+  drawCommandPost(building) {
+    const { context, state } = this;
     const { tileSize, left, top } = this.getMapBounds();
-    const buildingWidth = tileSize * 2;
-    const buildingHeight = tileSize * 2;
-    const x = left + tileSize * 8;
-    const y = top + tileSize * 5;
-    const pulse = this.ambientMotion ? (Math.sin(this.elapsedTime * 2) + 1) / 2 : 0.5;
+    const width = tileSize * building.columns;
+    const height = tileSize * building.rows;
+    const x = left + tileSize * building.column;
+    const y = top + tileSize * building.row;
+    const pulse = state.ambientMotion ? (Math.sin(state.elapsedTime * 2) + 1) / 2 : 0.5;
 
     context.fillStyle = `rgb(182 223 120 / ${12 + pulse * 8}%)`;
     context.beginPath();
     context.arc(
-      x + buildingWidth / 2,
-      y + buildingHeight / 2,
+      x + width / 2,
+      y + height / 2,
       tileSize * (1.3 + pulse * 0.12),
       0,
       Math.PI * 2,
@@ -445,131 +361,309 @@ class Game {
     context.fill();
 
     context.fillStyle = "rgb(13 24 15 / 34%)";
-    context.fillRect(x + 3, y + 5, buildingWidth, buildingHeight);
-
+    context.fillRect(x + 3, y + 5, width, height);
     context.fillStyle = "#718f58";
-    context.fillRect(x + 2, y + 2, buildingWidth - 4, buildingHeight - 4);
+    context.fillRect(x + 2, y + 2, width - 4, height - 4);
     context.fillStyle = "#abc978";
-    context.fillRect(x + 6, y + 6, buildingWidth - 12, buildingHeight - 12);
+    context.fillRect(x + 6, y + 6, width - 12, height - 12);
     context.fillStyle = "#536d46";
     context.fillRect(
-      x + buildingWidth * 0.36,
-      y + buildingHeight * 0.34,
-      buildingWidth * 0.28,
-      buildingHeight * 0.42,
+      x + width * 0.36,
+      y + height * 0.34,
+      width * 0.28,
+      height * 0.42,
     );
 
     context.strokeStyle = "rgb(215 240 172 / 72%)";
     context.lineWidth = 1;
-    context.strokeRect(x + 1.5, y + 1.5, buildingWidth - 3, buildingHeight - 3);
+    context.strokeRect(x + 1.5, y + 1.5, width - 3, height - 3);
   }
 }
 
-const canvas = document.querySelector("#game-canvas");
-const menuScreen = document.querySelector("#main-menu");
-const gameScreen = document.querySelector("#game-screen");
-const worldTitle = document.querySelector("#world-title");
-const boardStatus = document.querySelector("#board-status");
-const cellReadout = document.querySelector("#cell-readout");
-const levelsDialog = document.querySelector("#levels-dialog");
-const instructionsDialog = document.querySelector("#instructions-dialog");
-const settingsDialog = document.querySelector("#settings-dialog");
-const gridSetting = document.querySelector("#grid-setting");
-const motionSetting = document.querySelector("#motion-setting");
+class BoardInput {
+  constructor(canvas, state, renderer, statusElement, cellReadout) {
+    this.canvas = canvas;
+    this.state = state;
+    this.renderer = renderer;
+    this.statusElement = statusElement;
+    this.cellReadout = cellReadout;
 
-if (!(canvas instanceof HTMLCanvasElement)
-  || !(menuScreen instanceof HTMLElement)
-  || !(gameScreen instanceof HTMLElement)
-  || !(worldTitle instanceof HTMLElement)
-  || !(boardStatus instanceof HTMLElement)
-  || !(cellReadout instanceof HTMLElement)
-  || !(levelsDialog instanceof HTMLDialogElement)
-  || !(instructionsDialog instanceof HTMLDialogElement)
-  || !(settingsDialog instanceof HTMLDialogElement)
-  || !(gridSetting instanceof HTMLInputElement)
-  || !(motionSetting instanceof HTMLInputElement)) {
-  throw new Error("The game canvas element is missing.");
-}
-
-const game = new Game(canvas, boardStatus, cellReadout);
-let selectedLevel = "The Greenfields";
-
-function showGame() {
-  worldTitle.textContent = selectedLevel;
-  menuScreen.hidden = true;
-  gameScreen.hidden = false;
-  game.resize();
-}
-
-document.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof Element)) {
-    return;
+    canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
+    canvas.addEventListener("pointerleave", () => this.handlePointerLeave());
+    canvas.addEventListener("click", (event) => this.handleCanvasClick(event));
+    canvas.addEventListener("keydown", (event) => this.handleCanvasKeyDown(event));
   }
 
-  const action = target.closest("[data-action]")?.getAttribute("data-action");
-  switch (action) {
-    case "play":
-      showGame();
-      break;
-    case "levels":
-      levelsDialog.showModal();
-      break;
-    case "instructions":
-      instructionsDialog.showModal();
-      break;
-    case "settings":
-      settingsDialog.showModal();
-      break;
-    case "start-selected":
-      levelsDialog.close();
-      showGame();
-      break;
-    case "close-dialog":
-      target.closest("dialog")?.close();
-      break;
-    case "home":
+  setActiveBuilding(type) {
+    this.state.activeBuilding = BUILDING_TYPES[type] ? type : null;
+    this.canvas.focus({ preventScroll: true });
+
+    this.statusElement.textContent = this.state.activeBuilding
+      ? `${BUILDING_TYPES[this.state.activeBuilding].label} selected. Click an empty tile to place it.`
+      : "Choose a structure, then select an open tile.";
+    this.renderer.render();
+  }
+
+  handlePointerMove(event) {
+    const cell = this.renderer.getCellAt(event.clientX, event.clientY);
+    if (cell?.column === this.state.hoveredCell?.column
+      && cell?.row === this.state.hoveredCell?.row) {
+      return;
+    }
+
+    this.state.hoveredCell = cell;
+    this.canvas.style.cursor = cell ? "crosshair" : "default";
+    this.updateCellReadout();
+    this.renderer.render();
+  }
+
+  handlePointerLeave() {
+    this.state.hoveredCell = null;
+    this.updateCellReadout();
+    this.renderer.render();
+  }
+
+  handleCanvasClick(event) {
+    const cell = this.renderer.getCellAt(event.clientX, event.clientY);
+    if (!cell) {
+      this.state.selectedCell = null;
+      this.updateCellReadout();
+      this.statusElement.textContent = "Select a tile inside the settlement grid.";
+      this.renderer.render();
+      return;
+    }
+
+    this.state.selectedCell = cell;
+    if (this.state.activeBuilding) {
+      this.placeSelectedBuilding(cell);
+    } else {
+      const building = this.state.getBuildingAt(cell.column, cell.row);
+      this.statusElement.textContent = building
+        ? `${this.state.getBuildingLabel(building.type)} occupies this tile. Choose a structure to build elsewhere.`
+        : "Tile selected. Choose a structure, then select an open tile to place it.";
+    }
+    this.updateCellReadout();
+    this.renderer.render();
+  }
+
+  handleCanvasKeyDown(event) {
+    const directions = {
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+    };
+    const direction = directions[event.key];
+
+    if (direction) {
       event.preventDefault();
-      gameScreen.hidden = true;
-      menuScreen.hidden = false;
-      break;
-    default:
-      break;
+      const current = this.state.selectedCell || {
+        column: Math.floor(this.state.columns / 2),
+        row: Math.floor(this.state.rows / 2),
+      };
+      this.state.selectedCell = {
+        column: Math.max(0, Math.min(this.state.columns - 1, current.column + direction[0])),
+        row: Math.max(0, Math.min(this.state.rows - 1, current.row + direction[1])),
+      };
+      this.updateCellReadout();
+      this.renderer.render();
+    } else if (event.key === "Enter"
+      && this.state.selectedCell
+      && this.state.activeBuilding) {
+      event.preventDefault();
+      this.placeSelectedBuilding(this.state.selectedCell);
+      this.updateCellReadout();
+      this.renderer.render();
+    }
   }
-});
 
-document.querySelectorAll(".level-option:not(.locked)").forEach((option) => {
-  option.addEventListener("click", () => {
-    selectedLevel = option.querySelector(".level-details strong")?.textContent ?? "The Greenfields";
-    document.querySelectorAll(".level-option").forEach((level) => {
-      level.classList.toggle("selected", level === option);
-    });
-  });
-});
+  placeSelectedBuilding(cell) {
+    const result = this.state.placeBuilding(this.state.activeBuilding, cell);
+    this.statusElement.textContent = result.message;
+  }
 
-document.querySelectorAll(".build-option").forEach((button) => {
-  button.addEventListener("click", () => {
-    const building = button.getAttribute("data-building");
-    const alreadySelected = button.getAttribute("aria-pressed") === "true";
-    const nextBuilding = building === "clear" || alreadySelected ? null : building;
-
-    document.querySelectorAll(".build-option").forEach((option) => {
-      option.setAttribute("aria-pressed", String(option === button && nextBuilding !== null));
-    });
-    game.setActiveBuilding(nextBuilding);
-  });
-});
-
-function updateSettings() {
-  const ambientMotion = motionSetting.checked;
-  game.setSettings({
-    showGrid: gridSetting.checked,
-    ambientMotion,
-  });
-  document.body.classList.toggle("reduce-motion", !ambientMotion);
+  updateCellReadout() {
+    const cell = this.state.hoveredCell || this.state.selectedCell;
+    this.cellReadout.textContent = cell
+      ? `TILE C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}`
+      : "NO TILE SELECTED";
+  }
 }
 
-gridSetting.addEventListener("change", updateSettings);
-motionSetting.addEventListener("change", updateSettings);
-updateSettings();
-game.start();
+class Game {
+  constructor(canvas, statusElement, cellReadout) {
+    this.state = new GameState();
+    this.renderer = new BoardRenderer(canvas, this.state);
+    this.input = new BoardInput(canvas, this.state, this.renderer, statusElement, cellReadout);
+    this.running = false;
+    this.frameRequest = 0;
+    this.lastFrameTime = null;
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(canvas);
+    this.resize();
+  }
+
+  start() {
+    if (this.running) {
+      return;
+    }
+    this.running = true;
+    this.lastFrameTime = null;
+    this.scheduleFrame();
+  }
+
+  stop() {
+    this.running = false;
+    this.lastFrameTime = null;
+    cancelAnimationFrame(this.frameRequest);
+    this.frameRequest = 0;
+  }
+
+  scheduleFrame() {
+    this.frameRequest = requestAnimationFrame((time) => this.frame(time));
+  }
+
+  frame(time) {
+    if (!this.running) {
+      return;
+    }
+
+    const deltaTime = this.lastFrameTime === null
+      ? 0
+      : Math.min((time - this.lastFrameTime) / 1000, 0.05);
+    this.lastFrameTime = time;
+    this.update(deltaTime);
+    this.render();
+    this.scheduleFrame();
+  }
+
+  update(deltaTime) {
+    this.state.update(deltaTime);
+  }
+
+  render() {
+    this.renderer.render();
+  }
+
+  resize() {
+    this.renderer.resize();
+  }
+
+  setSettings(settings) {
+    this.state.setSettings(settings);
+    this.render();
+  }
+
+  setActiveBuilding(type) {
+    this.input.setActiveBuilding(type);
+  }
+}
+
+function requireElement(selector, Constructor) {
+  const element = document.querySelector(selector);
+  if (!(element instanceof Constructor)) {
+    throw new Error(`Required page element is missing: ${selector}`);
+  }
+  return element;
+}
+
+function initializeMenu(game) {
+  const menuScreen = requireElement("#main-menu", HTMLElement);
+  const gameScreen = requireElement("#game-screen", HTMLElement);
+  const worldTitle = requireElement("#world-title", HTMLElement);
+  const levelsDialog = requireElement("#levels-dialog", HTMLDialogElement);
+  const instructionsDialog = requireElement("#instructions-dialog", HTMLDialogElement);
+  const settingsDialog = requireElement("#settings-dialog", HTMLDialogElement);
+  const gridSetting = requireElement("#grid-setting", HTMLInputElement);
+  const motionSetting = requireElement("#motion-setting", HTMLInputElement);
+  let selectedLevel = "The Greenfields";
+
+  function showGame() {
+    worldTitle.textContent = selectedLevel;
+    menuScreen.hidden = true;
+    gameScreen.hidden = false;
+    game.resize();
+    game.start();
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+
+    const action = target.closest("[data-action]")?.getAttribute("data-action");
+    switch (action) {
+      case "play":
+        showGame();
+        break;
+      case "levels":
+        levelsDialog.showModal();
+        break;
+      case "instructions":
+        instructionsDialog.showModal();
+        break;
+      case "settings":
+        settingsDialog.showModal();
+        break;
+      case "start-selected":
+        levelsDialog.close();
+        showGame();
+        break;
+      case "close-dialog":
+        target.closest("dialog")?.close();
+        break;
+      case "home":
+        event.preventDefault();
+        game.stop();
+        gameScreen.hidden = true;
+        menuScreen.hidden = false;
+        break;
+      default:
+        break;
+    }
+  });
+
+  document.querySelectorAll(".level-option:not(.locked)").forEach((option) => {
+    option.addEventListener("click", () => {
+      selectedLevel =
+        option.querySelector(".level-details strong")?.textContent ?? "The Greenfields";
+      document.querySelectorAll(".level-option").forEach((level) => {
+        level.classList.toggle("selected", level === option);
+      });
+    });
+  });
+
+  document.querySelectorAll(".build-option").forEach((button) => {
+    button.addEventListener("click", () => {
+      const building = button.getAttribute("data-building");
+      const alreadySelected = button.getAttribute("aria-pressed") === "true";
+      const nextBuilding = building === "clear" || alreadySelected ? null : building;
+
+      document.querySelectorAll(".build-option").forEach((option) => {
+        option.setAttribute("aria-pressed", String(option === button && nextBuilding !== null));
+      });
+      game.setActiveBuilding(nextBuilding);
+    });
+  });
+
+  function updateSettings() {
+    const ambientMotion = motionSetting.checked;
+    game.setSettings({
+      showGrid: gridSetting.checked,
+      ambientMotion,
+    });
+    document.body.classList.toggle("reduce-motion", !ambientMotion);
+  }
+
+  gridSetting.addEventListener("change", updateSettings);
+  motionSetting.addEventListener("change", updateSettings);
+  updateSettings();
+}
+
+const canvas = requireElement("#game-canvas", HTMLCanvasElement);
+const boardStatus = requireElement("#board-status", HTMLElement);
+const cellReadout = requireElement("#cell-readout", HTMLElement);
+const game = new Game(canvas, boardStatus, cellReadout);
+initializeMenu(game);
