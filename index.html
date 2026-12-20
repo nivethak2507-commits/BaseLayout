@@ -201,7 +201,7 @@
             </div>
           </section>
 
-          <section class="side-card resources-card">
+          <section id="resources-card" class="side-card resources-card">
             <div class="card-heading">
               <div>
                 <p class="eyebrow">STOCKPILE</p>
@@ -229,13 +229,20 @@
             <div class="objective-heading">
               <div>
                 <p class="eyebrow">RELAXED TRAINING</p>
-                <h2>Build your first neighborhood</h2>
+                <h2 id="tutorial-title">Choose a building</h2>
               </div>
               <span id="objective-progress" class="objective-progress">0 / 3</span>
             </div>
-            <p class="objective-intro">No timer and no moving blockers. Take your time, place buildings beside compatible neighbors, and watch your adjacency score grow.</p>
+            <p id="tutorial-step" class="tutorial-step">STEP 1 OF 5</p>
+            <p id="tutorial-message" class="tutorial-message">Select House from the Residential building panel to begin.</p>
+            <div class="tutorial-controls">
+              <button id="tutorial-continue" class="tutorial-button" type="button" hidden>Continue</button>
+              <button id="tutorial-skip" class="tutorial-skip" type="button">Skip tutorial</button>
+            </div>
+            <p class="objective-intro">No timer or moving blockers. Take your time and experiment.</p>
+            <p class="objective-label">LEVEL OBJECTIVES</p>
             <ol id="level-objectives" class="objective-list"></ol>
-            <p id="objectives-complete" class="objectives-complete" hidden>Training complete. Your base is ready to grow.</p>
+            <p id="objectives-complete" class="objectives-complete" hidden>All training objectives complete. Your base is ready to grow.</p>
           </section>
 
           <section id="general-next-step-card" class="side-card next-step-card">

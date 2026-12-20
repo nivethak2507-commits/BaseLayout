@@ -886,6 +886,7 @@ class BoardInput {
     buildingInfo,
     placementPreview,
     onStateChanged,
+    onBuildingPlaced,
   ) {
     this.canvas = canvas;
     this.state = state;
@@ -895,6 +896,7 @@ class BoardInput {
     this.buildingInfo = buildingInfo;
     this.placementPreview = placementPreview;
     this.onStateChanged = onStateChanged;
+    this.onBuildingPlaced = onBuildingPlaced;
 
     canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
     canvas.addEventListener("pointerleave", () => this.handlePointerLeave());
@@ -1083,6 +1085,7 @@ class BoardInput {
       this.updatePlacementPreview(null);
       this.onStateChanged(this.state);
     }
+    this.onBuildingPlaced(result, this.state);
   }
 
   updateCellReadout() {
@@ -1093,9 +1096,160 @@ class BoardInput {
   }
 }
 
+class TrainingTutorial {
+  constructor(elements) {
+    this.elements = elements;
+    this.phase = "inactive";
+
+    elements.continueButton.addEventListener("click", () => this.continue());
+    elements.skipButton.addEventListener("click", () => this.skip());
+  }
+
+  start(levelId) {
+    this.phase = levelId === "training-base" ? "select-house" : "inactive";
+    this.render();
+  }
+
+  handleBuildingSelected(type) {
+    if (this.phase === "select-house" && type === "house") {
+      this.phase = "place-house";
+    } else if (this.phase === "select-farm" && type === "farm") {
+      this.phase = "place-farm";
+    } else {
+      return;
+    }
+
+    this.render();
+  }
+
+  handleBuildingPlaced(result, state) {
+    if (!result.placed) {
+      return;
+    }
+
+    const building = state.buildings[state.buildings.length - 1];
+    if (this.phase === "place-house" && building.type === "house") {
+      const besideCommand = state.getAdjacentBuildings(
+        "house",
+        building.column,
+        building.row,
+      ).some((neighbor) => neighbor.type === "command");
+      if (besideCommand) {
+        this.phase = "resources";
+      }
+    } else if (this.phase === "place-farm" && building.type === "farm") {
+      const besideHouse = state.getAdjacentBuildings(
+        "farm",
+        building.column,
+        building.row,
+      ).some((neighbor) => neighbor.type === "house");
+      if (besideHouse) {
+        this.phase = "complete";
+      }
+    }
+
+    this.render();
+  }
+
+  continue() {
+    if (this.phase === "resources") {
+      this.phase = "select-farm";
+    } else if (this.phase === "complete" || this.phase === "skipped") {
+      this.phase = "select-house";
+    } else {
+      return;
+    }
+
+    this.render();
+  }
+
+  skip() {
+    this.phase = "skipped";
+    this.render();
+  }
+
+  render() {
+    document.querySelectorAll(".tutorial-target").forEach((element) => {
+      element.classList.remove("tutorial-target");
+    });
+
+    if (this.phase === "inactive") {
+      return;
+    }
+
+    const steps = {
+      "select-house": {
+        number: "STEP 1 OF 5",
+        title: "Choose a building",
+        message: "Select House from the Residential panel. Its card shows the resource cost before you build.",
+        target: '.build-option[data-building="house"]',
+      },
+      "place-house": {
+        number: "STEP 2 OF 5",
+        title: "Place it on the grid",
+        message: "Move over a clear tile beside the Command Post. A green preview is valid; the +2 adjacency preview shows your bonus. Click to place, or use arrow keys and Enter.",
+        target: ".canvas-frame",
+      },
+      resources: {
+        number: "STEP 3 OF 5",
+        title: "Check your resources",
+        message: "The House used 30 Timber and 10 Stone. Balances update after each successful build; placement is blocked if you can't afford the cost.",
+        target: "#resources-card",
+      },
+      "select-farm": {
+        number: "STEP 4 OF 5",
+        title: "Choose a Farm",
+        message: "Open Production, then select Farm. Its 2 × 2 footprint and cost appear in the building panel.",
+        target: '.category-tab[data-category="production"]',
+      },
+      "place-farm": {
+        number: "STEP 5 OF 5",
+        title: "Earn an adjacency bonus",
+        message: "Place the Farm so one edge touches your House. The preview shows +5 adjacency; place it to add those points to your score.",
+        target: ".canvas-frame",
+      },
+      complete: {
+        number: "TRAINING COMPLETE",
+        title: "Well planned!",
+        message: "You placed buildings, managed their costs, and earned adjacency points. Keep experimenting at your own pace.",
+      },
+      skipped: {
+        number: "TUTORIAL PAUSED",
+        title: "Build freely",
+        message: "The guide is paused. Your objectives remain available, and you can restart the tutorial any time.",
+      },
+    };
+    const step = steps[this.phase];
+    this.elements.step.textContent = step.number;
+    this.elements.title.textContent = step.title;
+    this.elements.message.textContent = step.message;
+    this.elements.continueButton.hidden =
+      this.phase !== "resources"
+      && this.phase !== "complete"
+      && this.phase !== "skipped";
+    this.elements.continueButton.textContent =
+      this.phase === "resources" ? "Continue" : "Review tutorial";
+    this.elements.skipButton.hidden =
+      this.phase === "complete" || this.phase === "skipped";
+
+    if (step.target) {
+      document.querySelector(step.target)?.classList.add("tutorial-target");
+    }
+  }
+}
+
 class Game {
-  constructor(canvas, statusElement, cellReadout, buildingInfo, placementPreview, onStateChanged) {
+  constructor(
+    canvas,
+    statusElement,
+    cellReadout,
+    buildingInfo,
+    placementPreview,
+    tutorialElements,
+    onStateChanged,
+  ) {
     this.state = new GameState();
+    this.tutorial = new TrainingTutorial(tutorialElements);
     this.renderer = new BoardRenderer(canvas, this.state);
     this.input = new BoardInput(
       canvas,
@@ -1106,6 +1260,7 @@ class Game {
       buildingInfo,
       placementPreview,
       onStateChanged,
+      (result, state) => this.tutorial.handleBuildingPlaced(result, state),
     );
     this.onStateChanged = onStateChanged;
     this.running = false;
@@ -1174,12 +1329,14 @@ class Game {
     this.stop();
     this.state.loadLevel(levelId);
     this.input.setActiveBuilding(null);
+    this.tutorial.start(levelId);
     this.onStateChanged(this.state);
     return this.state.level;
   }
 
   setActiveBuilding(type) {
     this.input.setActiveBuilding(type);
+    this.tutorial.handleBuildingSelected(type);
   }
 }
 
@@ -1355,6 +1512,13 @@ function initializeMenu(game) {
   });
 
   function showGame() {
+    selectedCategory = "residential";
+    document.querySelectorAll(".category-tab").forEach((tab) => {
+      const selected = tab.getAttribute("data-category") === selectedCategory;
+      tab.setAttribute("aria-pressed", String(selected));
+    });
+    renderBuildingOptions(selectedCategory, buildOptions);
+
     const level = game.loadLevel(selectedLevel);
     worldTitle.textContent = level.name;
     worldDescription.textContent = level.description;
@@ -1456,12 +1620,20 @@ const buildingInfo = {
   effect: requireElement("#building-effect", HTMLElement),
   adjacency: requireElement("#building-adjacency", HTMLElement),
 };
+const tutorialElements = {
+  step: requireElement("#tutorial-step", HTMLElement),
+  title: requireElement("#tutorial-title", HTMLElement),
+  message: requireElement("#tutorial-message", HTMLElement),
+  continueButton: requireElement("#tutorial-continue", HTMLButtonElement),
+  skipButton: requireElement("#tutorial-skip", HTMLButtonElement),
+};
 const game = new Game(
   canvas,
   boardStatus,
   cellReadout,
   buildingInfo,
   placementPreview,
+  tutorialElements,
   updateGameHud,
 );
 updateGameHud(game.state);

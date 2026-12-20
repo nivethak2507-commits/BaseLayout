@@ -1681,6 +1681,74 @@ button {
   line-height: 1.55;
 }
 
+.tutorial-step {
+  margin: 9px 0 4px;
+  color: #b6d27c;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.tutorial-message {
+  margin: 0;
+  color: #c1ccc0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.tutorial-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 9px;
+}
+
+.tutorial-button,
+.tutorial-skip {
+  min-height: 27px;
+  border-radius: 5px;
+  font-size: 9px;
+}
+
+.tutorial-button {
+  padding: 0 10px;
+  border: 1px solid #728c50;
+  background: #2a3a27;
+  color: #d7f294;
+}
+
+.tutorial-button:hover {
+  border-color: #b9d985;
+  background: #34472f;
+}
+
+.tutorial-skip {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8d9b8e;
+}
+
+.tutorial-skip:hover {
+  color: #d0dbca;
+}
+
+.tutorial-target {
+  position: relative;
+  z-index: 3;
+  outline: 2px solid #c4e582;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgb(196 229 130 / 12%), 0 0 18px rgb(196 229 130 / 24%);
+}
+
+.objective-label {
+  margin: 12px 0 8px;
+  color: #829084;
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
 .objective-list {
   display: grid;
   gap: 9px;
