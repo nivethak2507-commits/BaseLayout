@@ -1110,9 +1110,49 @@ button {
   text-align: right;
 }
 
+.building-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.category-tab {
+  --category-accent: #a4b09f;
+  min-height: 29px;
+  padding: 0 10px;
+  border: 1px solid #354438;
+  border-radius: 5px;
+  background: #1b261e;
+  color: #9eaa9f;
+  font-size: 9px;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.category-tab[data-category="residential"] {
+  --category-accent: #d4a778;
+}
+
+.category-tab[data-category="resource"] {
+  --category-accent: #c5b594;
+}
+
+.category-tab[data-category="production"] {
+  --category-accent: #b8d681;
+}
+
+.category-tab[data-category="defensive"] {
+  --category-accent: #a7c3ca;
+}
+
+.category-tab[aria-pressed="true"] {
+  border-color: var(--category-accent);
+  background: #29352b;
+  color: var(--category-accent);
+}
+
 .build-options {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 7px;
 }
 
@@ -1140,6 +1180,12 @@ button {
   font-size: 10px;
 }
 
+#building-description {
+  grid-column: 1 / -1;
+  color: #96a397;
+  line-height: 1.45;
+}
+
 #building-footprint,
 #building-cost {
   font-family: var(--mono);
@@ -1153,12 +1199,13 @@ button {
 }
 
 .build-option {
+  --building-accent: #b7d77f;
   min-width: 0;
-  min-height: 38px;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
+  justify-content: flex-start;
+  gap: 9px;
   padding: 5px 8px;
   border: 1px solid #354538;
   border-radius: 6px;
@@ -1175,10 +1222,26 @@ button {
 }
 
 .build-option[aria-pressed="true"] {
-  border-color: #b7d77f;
+  border-color: var(--building-accent);
   background: #34472e;
-  color: #e2f5ba;
-  box-shadow: inset 0 0 0 1px rgb(183 215 127 / 13%);
+  color: var(--building-accent);
+  box-shadow: inset 0 0 0 1px rgb(183 215 127 / 8%);
+}
+
+.build-option[data-category="residential"] {
+  --building-accent: #d4a778;
+}
+
+.build-option[data-category="resource"] {
+  --building-accent: #c5b594;
+}
+
+.build-option[data-category="production"] {
+  --building-accent: #b8d681;
+}
+
+.build-option[data-category="defensive"] {
+  --building-accent: #a7c3ca;
 }
 
 .build-icon {
@@ -1194,18 +1257,55 @@ button {
   line-height: 1;
 }
 
-.farm-build-icon {
-  color: #d5bd79;
+.build-icon[data-category="residential"] {
+  border-color: #806344;
+  background: #362d22;
+  color: #e0b789;
 }
 
-.tower-build-icon {
-  color: #b8c5c1;
+.build-icon[data-category="resource"] {
+  border-color: #6a6452;
+  background: #302f28;
+  color: #d1c5a6;
+}
+
+.build-icon[data-category="production"] {
+  border-color: #586e44;
+  background: #293522;
+  color: #c6df8e;
+}
+
+.build-icon[data-category="defensive"] {
+  border-color: #536871;
+  background: #273439;
+  color: #b9d1d6;
 }
 
 .clear-build-icon {
   border-color: #59615a;
   color: #a4ada5;
   font-size: 15px;
+}
+
+.build-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.build-copy strong {
+  overflow: hidden;
+  color: #d8e1d7;
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.build-copy small {
+  color: #88968a;
+  font-family: var(--mono);
+  font-size: 7px;
 }
 
 #game-canvas {

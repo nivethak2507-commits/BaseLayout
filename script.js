@@ -3,29 +3,101 @@
 const BOARD_COLUMNS = 18;
 const BOARD_ROWS = 12;
 
+const BUILDING_CATEGORIES = Object.freeze({
+  residential: { label: "Residential" },
+  resource: { label: "Resource" },
+  production: { label: "Production" },
+  defensive: { label: "Defensive" },
+});
+
 const BUILDING_TYPES = Object.freeze({
   house: {
     label: "House",
+    category: "residential",
+    icon: "⌂",
+    description: "A compact home that gives new settlers a place to live.",
     columns: 1,
     rows: 1,
     cost: { timber: 30, stone: 10 },
     effect: "Housing capacity +2",
+    capacity: 2,
+  },
+  cottage: {
+    label: "Cottage",
+    category: "residential",
+    icon: "⌂",
+    description: "A larger family home with room for a growing settlement.",
+    columns: 2,
+    rows: 1,
+    cost: { timber: 45, stone: 20 },
+    effect: "Housing capacity +4",
+    capacity: 4,
+  },
+  "lumber-camp": {
+    label: "Lumber Camp",
+    category: "resource",
+    icon: "▤",
+    description: "A timber yard that steadily supplies construction materials.",
+    columns: 2,
+    rows: 1,
+    cost: { timber: 35, stone: 10 },
+    effect: "Produces 2 timber every 20 seconds",
+    production: { timber: 2, interval: 20 },
+  },
+  quarry: {
+    label: "Quarry",
+    category: "resource",
+    icon: "⬡",
+    description: "A stone pit worked by settlers to supply nearby builders.",
+    columns: 2,
+    rows: 2,
+    cost: { timber: 25, stone: 25 },
+    effect: "Produces 2 stone every 20 seconds",
+    production: { stone: 2, interval: 20 },
   },
   farm: {
     label: "Farm",
+    category: "production",
+    icon: "✳",
+    description: "Cultivated fields keep your settlement supplied with food.",
     columns: 2,
     rows: 2,
     cost: { timber: 40, stone: 15 },
     effect: "Produces 2 rations every 20 seconds",
-    rationOutput: 2,
-    productionInterval: 20,
+    production: { rations: 2, interval: 20 },
+  },
+  orchard: {
+    label: "Orchard",
+    category: "production",
+    icon: "♧",
+    description: "A grove of fruit trees provides a smaller, steady harvest.",
+    columns: 2,
+    rows: 2,
+    cost: { timber: 30, stone: 10 },
+    effect: "Produces 1 ration every 10 seconds",
+    production: { rations: 1, interval: 10 },
   },
   watchtower: {
     label: "Watchtower",
+    category: "defensive",
+    icon: "⌃",
+    description: "An elevated lookout that improves the outpost's defenses.",
     columns: 1,
     rows: 1,
     cost: { timber: 25, stone: 30 },
     effect: "Defense rating +2",
+    defense: 2,
+  },
+  barracks: {
+    label: "Barracks",
+    category: "defensive",
+    icon: "▥",
+    description: "A fortified garrison for organizing the settlement guard.",
+    columns: 2,
+    rows: 1,
+    cost: { timber: 35, stone: 35 },
+    effect: "Defense rating +4",
+    defense: 4,
   },
 });
 
@@ -40,7 +112,6 @@ class GameState {
     this.columns = BOARD_COLUMNS;
     this.rows = BOARD_ROWS;
     this.elapsedTime = 0;
-    this.farmProductionTime = 0;
     this.showGrid = true;
     this.ambientMotion = true;
     this.activeBuilding = null;
@@ -54,18 +125,24 @@ class GameState {
 
   update(deltaTime) {
     this.elapsedTime += deltaTime;
-    const farms = this.buildings.filter((building) => building.type === "farm").length;
-    if (farms === 0) {
-      return false;
-    }
-
-    this.farmProductionTime += deltaTime;
-    const interval = BUILDING_TYPES.farm.productionInterval;
     let produced = false;
-    while (this.farmProductionTime >= interval) {
-      this.farmProductionTime -= interval;
-      this.resources.rations += farms * BUILDING_TYPES.farm.rationOutput;
-      produced = true;
+
+    for (const building of this.buildings) {
+      const production = BUILDING_TYPES[building.type]?.production;
+      if (!production) {
+        continue;
+      }
+
+      building.productionElapsed = (building.productionElapsed || 0) + deltaTime;
+      while (building.productionElapsed >= production.interval) {
+        building.productionElapsed -= production.interval;
+        for (const [resource, amount] of Object.entries(production)) {
+          if (resource !== "interval") {
+            this.resources[resource] += amount;
+          }
+        }
+        produced = true;
+      }
     }
     return produced;
   }
@@ -143,10 +220,12 @@ class GameState {
     }
     this.buildings.push({
       type,
+      category: definition.category,
       column: cell.column,
       row: cell.row,
       columns: definition.columns,
       rows: definition.rows,
+      productionElapsed: 0,
     });
 
     return {
@@ -157,6 +236,17 @@ class GameState {
 
   getBuildingLabel(type) {
     return type === "command" ? "Command post" : BUILDING_TYPES[type]?.label ?? "Building";
+  }
+
+  getSettlementStats() {
+    return this.buildings.reduce((stats, building) => {
+      const definition = BUILDING_TYPES[building.type];
+      if (definition) {
+        stats.housingCapacity += definition.capacity || 0;
+        stats.defense += definition.defense || 0;
+      }
+      return stats;
+    }, { housingCapacity: 10, defense: 0 });
   }
 }
 
@@ -347,6 +437,7 @@ class BoardRenderer {
 
   drawPlacedBuilding(building) {
     const { context } = this;
+    const definition = BUILDING_TYPES[building.type];
     const { tileSize, left, top } = this.getMapBounds();
     const x = left + building.column * tileSize;
     const y = top + building.row * tileSize;
@@ -357,51 +448,171 @@ class BoardRenderer {
     context.fillStyle = "rgb(10 19 11 / 35%)";
     context.fillRect(x + margin + 2, y + margin + 3, width - margin * 2, height - margin * 2);
 
-    if (building.type === "farm") {
-      context.fillStyle = "#90764a";
-      context.fillRect(x + margin, y + margin, width - margin * 2, height - margin * 2);
-      context.strokeStyle = "#c8ae70";
-      context.lineWidth = 1;
-      for (let row = 0; row < 4; row += 1) {
-        const rowY = y + margin + 4 + row * ((height - margin * 2 - 8) / 4);
-        context.beginPath();
-        context.moveTo(x + margin + 3, rowY);
-        context.lineTo(x + width - margin - 3, rowY);
-        context.stroke();
-      }
-      context.fillStyle = "#bbd681";
-      context.fillRect(x + width * 0.42, y + height * 0.43, 3, 5);
-      context.fillRect(x + width * 0.59, y + height * 0.61, 3, 5);
-    } else if (building.type === "watchtower") {
-      context.fillStyle = "#667a5b";
-      context.fillRect(x + margin, y + margin, width - margin * 2, height - margin * 2);
-      context.fillStyle = "#c4d59b";
-      context.beginPath();
-      context.moveTo(x + width / 2, y + margin * 0.6);
-      context.lineTo(x + width - margin * 0.6, y + height / 2);
-      context.lineTo(x + width / 2, y + height - margin * 0.6);
-      context.lineTo(x + margin * 0.6, y + height / 2);
-      context.closePath();
-      context.fill();
-      context.fillStyle = "#526746";
-      context.fillRect(x + width * 0.43, y + height * 0.4, width * 0.14, height * 0.35);
-    } else {
-      context.fillStyle = "#9c7652";
-      context.fillRect(x + margin, y + margin, width - margin * 2, height - margin * 2);
-      context.fillStyle = "#d4a778";
-      context.beginPath();
-      context.moveTo(x + margin - 1, y + height * 0.43);
-      context.lineTo(x + width / 2, y + margin - 1);
-      context.lineTo(x + width - margin + 1, y + height * 0.43);
-      context.closePath();
-      context.fill();
-      context.fillStyle = "#4f4935";
-      context.fillRect(x + width * 0.42, y + height * 0.59, width * 0.16, height * 0.28);
+    switch (definition.category) {
+      case "residential":
+        this.drawResidentialBuilding(building, x, y, width, height, margin);
+        break;
+      case "resource":
+        this.drawResourceBuilding(building, x, y, width, height, margin);
+        break;
+      case "production":
+        this.drawProductionBuilding(building, x, y, width, height, margin);
+        break;
+      case "defensive":
+        this.drawDefensiveBuilding(building, x, y, width, height, margin);
+        break;
+      default:
+        return;
     }
 
     context.strokeStyle = "rgb(234 237 190 / 75%)";
     context.lineWidth = 1;
     context.strokeRect(x + margin, y + margin, width - margin * 2, height - margin * 2);
+  }
+
+  drawResidentialBuilding(building, x, y, width, height, margin) {
+    const { context } = this;
+    const isCottage = building.type === "cottage";
+    context.fillStyle = isCottage ? "#9a795d" : "#a9815b";
+    context.fillRect(x + margin, y + height * 0.36, width - margin * 2, height * 0.52);
+    context.fillStyle = isCottage ? "#c29b70" : "#d4a778";
+    context.beginPath();
+    context.moveTo(x + margin - 1, y + height * 0.42);
+    context.lineTo(x + width / 2, y + margin - 1);
+    context.lineTo(x + width - margin + 1, y + height * 0.42);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = "#f0d7a4";
+    context.fillRect(x + width * 0.2, y + height * 0.51, Math.max(3, width * 0.13), Math.max(3, height * 0.13));
+    context.fillRect(x + width * 0.68, y + height * 0.51, Math.max(3, width * 0.13), Math.max(3, height * 0.13));
+    context.fillStyle = "#504333";
+    context.fillRect(x + width * 0.43, y + height * 0.63, width * 0.15, height * 0.25);
+    if (isCottage) {
+      context.fillStyle = "#6e5038";
+      context.fillRect(x + width * 0.72, y + height * 0.22, Math.max(3, width * 0.08), height * 0.16);
+    }
+  }
+
+  drawResourceBuilding(building, x, y, width, height, margin) {
+    const { context } = this;
+    const innerX = x + margin;
+    const innerY = y + margin;
+    const innerWidth = width - margin * 2;
+    const innerHeight = height - margin * 2;
+
+    context.fillStyle = building.type === "quarry" ? "#626a65" : "#66503a";
+    context.fillRect(innerX, innerY, innerWidth, innerHeight);
+
+    if (building.type === "quarry") {
+      const stones = [
+        [0.24, 0.35, 0.2],
+        [0.58, 0.28, 0.24],
+        [0.42, 0.62, 0.27],
+        [0.76, 0.68, 0.17],
+      ];
+      for (const [stoneX, stoneY, size] of stones) {
+        context.fillStyle = "#a9b0a7";
+        context.beginPath();
+        context.moveTo(x + width * stoneX, y + height * (stoneY - size * 0.4));
+        context.lineTo(x + width * (stoneX + size * 0.35), y + height * (stoneY - size * 0.5));
+        context.lineTo(x + width * (stoneX + size * 0.5), y + height * stoneY);
+        context.lineTo(x + width * (stoneX + size * 0.28), y + height * (stoneY + size * 0.4));
+        context.lineTo(x + width * (stoneX - size * 0.2), y + height * (stoneY + size * 0.28));
+        context.closePath();
+        context.fill();
+      }
+    } else {
+      context.strokeStyle = "#c6985f";
+      context.lineWidth = Math.max(2, height * 0.09);
+      for (let row = 0; row < 3; row += 1) {
+        const logY = innerY + innerHeight * (0.28 + row * 0.23);
+        context.beginPath();
+        context.moveTo(innerX + innerWidth * 0.17, logY);
+        context.lineTo(innerX + innerWidth * 0.77, logY);
+        context.stroke();
+        context.fillStyle = "#e0b477";
+        context.beginPath();
+        context.arc(innerX + innerWidth * 0.17, logY, Math.max(2, height * 0.045), 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+  }
+
+  drawProductionBuilding(building, x, y, width, height, margin) {
+    const { context } = this;
+    const innerX = x + margin;
+    const innerY = y + margin;
+    const innerWidth = width - margin * 2;
+    const innerHeight = height - margin * 2;
+
+    if (building.type === "orchard") {
+      context.fillStyle = "#526b40";
+      context.fillRect(innerX, innerY, innerWidth, innerHeight);
+      const trees = [
+        [0.27, 0.3],
+        [0.68, 0.28],
+        [0.43, 0.68],
+        [0.76, 0.69],
+      ];
+      for (const [treeX, treeY] of trees) {
+        context.fillStyle = "#775d3c";
+        context.fillRect(x + width * treeX - 1, y + height * treeY, 3, height * 0.15);
+        context.fillStyle = "#a6c76e";
+        context.beginPath();
+        context.arc(x + width * treeX, y + height * treeY, Math.max(3, height * 0.13), 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#d9d78a";
+        context.fillRect(x + width * treeX + 2, y + height * treeY - 2, 2, 2);
+      }
+      return;
+    }
+
+    context.fillStyle = "#90764a";
+    context.fillRect(innerX, innerY, innerWidth, innerHeight);
+    context.strokeStyle = "#c8ae70";
+    context.lineWidth = 1;
+    for (let row = 0; row < 4; row += 1) {
+      const rowY = innerY + 4 + row * ((innerHeight - 8) / 4);
+      context.beginPath();
+      context.moveTo(innerX + 3, rowY);
+      context.lineTo(innerX + innerWidth - 3, rowY);
+      context.stroke();
+    }
+    context.fillStyle = "#bbd681";
+    context.fillRect(x + width * 0.42, y + height * 0.43, 3, 5);
+    context.fillRect(x + width * 0.59, y + height * 0.61, 3, 5);
+  }
+
+  drawDefensiveBuilding(building, x, y, width, height, margin) {
+    const { context } = this;
+    context.fillStyle = building.type === "barracks" ? "#59666b" : "#667a5b";
+    context.fillRect(x + margin, y + height * 0.3, width - margin * 2, height * 0.58);
+
+    if (building.type === "barracks") {
+      context.fillStyle = "#91a4a7";
+      context.fillRect(x + margin - 1, y + height * 0.25, width - margin * 2 + 2, height * 0.12);
+      context.fillStyle = "#303f43";
+      for (let index = 0; index < 4; index += 1) {
+        context.fillRect(x + width * (0.18 + index * 0.19), y + height * 0.49, width * 0.1, height * 0.16);
+      }
+      context.fillStyle = "#c1a06d";
+      context.fillRect(x + width * 0.43, y + height * 0.68, width * 0.15, height * 0.2);
+      return;
+    }
+
+    context.fillStyle = "#c4d59b";
+    context.beginPath();
+    context.moveTo(x + width / 2, y + margin * 0.6);
+    context.lineTo(x + width - margin * 0.6, y + height * 0.34);
+    context.lineTo(x + width / 2, y + height * 0.52);
+    context.lineTo(x + margin * 0.6, y + height * 0.34);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#526746";
+    context.fillRect(x + width * 0.43, y + height * 0.4, width * 0.14, height * 0.35);
+    context.fillStyle = "#d7e7b6";
+    context.fillRect(x + width * 0.48, y + margin * 0.1, 2, height * 0.23);
   }
 
   drawCommandPost(building) {
@@ -445,14 +656,14 @@ class BoardRenderer {
 }
 
 class BoardInput {
-  constructor(canvas, state, renderer, statusElement, cellReadout, buildingInfo, onResourcesChanged) {
+  constructor(canvas, state, renderer, statusElement, cellReadout, buildingInfo, onStateChanged) {
     this.canvas = canvas;
     this.state = state;
     this.renderer = renderer;
     this.statusElement = statusElement;
     this.cellReadout = cellReadout;
     this.buildingInfo = buildingInfo;
-    this.onResourcesChanged = onResourcesChanged;
+    this.onStateChanged = onStateChanged;
 
     canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
     canvas.addEventListener("pointerleave", () => this.handlePointerLeave());
@@ -462,7 +673,9 @@ class BoardInput {
 
   setActiveBuilding(type) {
     this.state.activeBuilding = BUILDING_TYPES[type] ? type : null;
-    this.canvas.focus({ preventScroll: true });
+    if (this.state.activeBuilding) {
+      this.canvas.focus({ preventScroll: true });
+    }
 
     this.updateBuildingInfo(this.state.activeBuilding);
     this.statusElement.textContent = this.state.activeBuilding
@@ -475,6 +688,7 @@ class BoardInput {
     const definition = BUILDING_TYPES[type];
     if (!definition) {
       this.buildingInfo.name.textContent = "Choose a structure";
+      this.buildingInfo.description.textContent = "Choose a category and select a building to review its details.";
       this.buildingInfo.footprint.textContent = "Footprint —";
       this.buildingInfo.cost.textContent = "Cost —";
       this.buildingInfo.effect.textContent = "Select a building to view its properties.";
@@ -485,6 +699,7 @@ class BoardInput {
       .map(([resource, amount]) => `${amount} ${RESOURCE_LABELS[resource]}`)
       .join(" · ");
     this.buildingInfo.name.textContent = definition.label;
+    this.buildingInfo.description.textContent = definition.description;
     this.buildingInfo.footprint.textContent =
       `Footprint ${definition.columns} × ${definition.rows}`;
     this.buildingInfo.cost.textContent = `Cost ${cost}`;
@@ -568,7 +783,7 @@ class BoardInput {
     const result = this.state.placeBuilding(this.state.activeBuilding, cell);
     this.statusElement.textContent = result.message;
     if (result.placed) {
-      this.onResourcesChanged(this.state.resources);
+      this.onStateChanged(this.state);
     }
   }
 
@@ -581,7 +796,7 @@ class BoardInput {
 }
 
 class Game {
-  constructor(canvas, statusElement, cellReadout, buildingInfo, onResourcesChanged) {
+  constructor(canvas, statusElement, cellReadout, buildingInfo, onStateChanged) {
     this.state = new GameState();
     this.renderer = new BoardRenderer(canvas, this.state);
     this.input = new BoardInput(
@@ -591,9 +806,9 @@ class Game {
       statusElement,
       cellReadout,
       buildingInfo,
-      onResourcesChanged,
+      onStateChanged,
     );
-    this.onResourcesChanged = onResourcesChanged;
+    this.onStateChanged = onStateChanged;
     this.running = false;
     this.frameRequest = 0;
     this.lastFrameTime = null;
@@ -639,7 +854,7 @@ class Game {
 
   update(deltaTime) {
     if (this.state.update(deltaTime)) {
-      this.onResourcesChanged(this.state.resources);
+      this.onStateChanged(this.state);
     }
   }
 
@@ -669,13 +884,76 @@ function requireElement(selector, Constructor) {
   return element;
 }
 
-function updateResourceDisplay(resources) {
+function updateGameHud(state) {
+  const resources = state.resources;
   document.querySelectorAll("[data-resource]").forEach((element) => {
     const resource = element.getAttribute("data-resource");
     if (resource && Object.prototype.hasOwnProperty.call(resources, resource)) {
       element.textContent = String(resources[resource]);
     }
   });
+  const { housingCapacity, defense } = state.getSettlementStats();
+  requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
+  requireElement("#defense-rating", HTMLElement).textContent = String(defense);
+}
+
+function renderBuildingOptions(category, container) {
+  container.replaceChildren();
+
+  Object.entries(BUILDING_TYPES)
+    .filter(([, definition]) => definition.category === category)
+    .forEach(([type, definition]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "build-option";
+      button.dataset.building = type;
+      button.dataset.category = category;
+      button.setAttribute("aria-pressed", "false");
+      button.title = definition.description;
+
+      const icon = document.createElement("span");
+      icon.className = "build-icon";
+      icon.dataset.category = category;
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = definition.icon;
+
+      const copy = document.createElement("span");
+      copy.className = "build-copy";
+
+      const name = document.createElement("strong");
+      name.textContent = definition.label;
+
+      const cost = document.createElement("small");
+      cost.textContent = Object.entries(definition.cost)
+        .map(([resource, amount]) => `${amount} ${RESOURCE_LABELS[resource]}`)
+        .join(" · ");
+
+      copy.append(name, cost);
+      button.append(icon, copy);
+      container.append(button);
+    });
+
+  const clearButton = document.createElement("button");
+  clearButton.type = "button";
+  clearButton.className = "build-option clear-build-option";
+  clearButton.dataset.building = "clear";
+  clearButton.setAttribute("aria-pressed", "false");
+  clearButton.title = "Inspect tiles without placing a structure.";
+
+  const clearIcon = document.createElement("span");
+  clearIcon.className = "build-icon clear-build-icon";
+  clearIcon.setAttribute("aria-hidden", "true");
+  clearIcon.textContent = "×";
+
+  const clearCopy = document.createElement("span");
+  clearCopy.className = "build-copy";
+  const clearName = document.createElement("strong");
+  clearName.textContent = "Select";
+  const clearDescription = document.createElement("small");
+  clearDescription.textContent = "Inspect tiles";
+  clearCopy.append(clearName, clearDescription);
+  clearButton.append(clearIcon, clearCopy);
+  container.append(clearButton);
 }
 
 function initializeMenu(game) {
@@ -687,7 +965,48 @@ function initializeMenu(game) {
   const settingsDialog = requireElement("#settings-dialog", HTMLDialogElement);
   const gridSetting = requireElement("#grid-setting", HTMLInputElement);
   const motionSetting = requireElement("#motion-setting", HTMLInputElement);
+  const buildOptions = requireElement("#build-options", HTMLElement);
   let selectedLevel = "The Greenfields";
+  let selectedCategory = "residential";
+
+  renderBuildingOptions(selectedCategory, buildOptions);
+
+  document.querySelectorAll(".category-tab").forEach((button) => {
+    button.addEventListener("click", () => {
+      const category = button.getAttribute("data-category");
+      if (!category || !Object.prototype.hasOwnProperty.call(BUILDING_CATEGORIES, category)) {
+        return;
+      }
+
+      selectedCategory = category;
+      document.querySelectorAll(".category-tab").forEach((tab) => {
+        const selected = tab === button;
+        tab.setAttribute("aria-pressed", String(selected));
+      });
+      renderBuildingOptions(selectedCategory, buildOptions);
+      game.setActiveBuilding(null);
+    });
+  });
+
+  buildOptions.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+
+    const button = target.closest(".build-option");
+    if (!(button instanceof HTMLButtonElement)) {
+      return;
+    }
+
+    const building = button.getAttribute("data-building");
+    const alreadySelected = button.getAttribute("aria-pressed") === "true";
+    const nextBuilding = building === "clear" || alreadySelected ? null : building;
+    buildOptions.querySelectorAll(".build-option").forEach((option) => {
+      option.setAttribute("aria-pressed", String(option === button && nextBuilding !== null));
+    });
+    game.setActiveBuilding(nextBuilding);
+  });
 
   function showGame() {
     worldTitle.textContent = selectedLevel;
@@ -745,19 +1064,6 @@ function initializeMenu(game) {
     });
   });
 
-  document.querySelectorAll(".build-option").forEach((button) => {
-    button.addEventListener("click", () => {
-      const building = button.getAttribute("data-building");
-      const alreadySelected = button.getAttribute("aria-pressed") === "true";
-      const nextBuilding = building === "clear" || alreadySelected ? null : building;
-
-      document.querySelectorAll(".build-option").forEach((option) => {
-        option.setAttribute("aria-pressed", String(option === button && nextBuilding !== null));
-      });
-      game.setActiveBuilding(nextBuilding);
-    });
-  });
-
   function updateSettings() {
     const ambientMotion = motionSetting.checked;
     game.setSettings({
@@ -777,10 +1083,11 @@ const boardStatus = requireElement("#board-status", HTMLElement);
 const cellReadout = requireElement("#cell-readout", HTMLElement);
 const buildingInfo = {
   name: requireElement("#building-name", HTMLElement),
+  description: requireElement("#building-description", HTMLElement),
   footprint: requireElement("#building-footprint", HTMLElement),
   cost: requireElement("#building-cost", HTMLElement),
   effect: requireElement("#building-effect", HTMLElement),
 };
-const game = new Game(canvas, boardStatus, cellReadout, buildingInfo, updateResourceDisplay);
-updateResourceDisplay(game.state.resources);
+const game = new Game(canvas, boardStatus, cellReadout, buildingInfo, updateGameHud);
+updateGameHud(game.state);
 initializeMenu(game);

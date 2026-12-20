@@ -119,27 +119,17 @@
                 Choose a structure, then select an open tile.
               </span>
             </div>
-            <div class="build-options" role="group" aria-label="Choose a building">
-              <button class="build-option" type="button" data-building="house" aria-pressed="false">
-                <span class="build-icon house-build-icon" aria-hidden="true">⌂</span>
-                <span>House</span>
-              </button>
-              <button class="build-option" type="button" data-building="farm" aria-pressed="false">
-                <span class="build-icon farm-build-icon" aria-hidden="true">✳</span>
-                <span>Farm</span>
-              </button>
-              <button class="build-option" type="button" data-building="watchtower" aria-pressed="false">
-                <span class="build-icon tower-build-icon" aria-hidden="true">⌃</span>
-                <span>Watchtower</span>
-              </button>
-              <button class="build-option clear-build-option" type="button" data-building="clear" aria-pressed="false">
-                <span class="build-icon clear-build-icon" aria-hidden="true">×</span>
-                <span>Select</span>
-              </button>
+            <div class="building-categories" role="group" aria-label="Building categories">
+              <button class="category-tab" type="button" data-category="residential" aria-pressed="true">Residential</button>
+              <button class="category-tab" type="button" data-category="resource" aria-pressed="false">Resource</button>
+              <button class="category-tab" type="button" data-category="production" aria-pressed="false">Production</button>
+              <button class="category-tab" type="button" data-category="defensive" aria-pressed="false">Defensive</button>
             </div>
+            <div id="build-options" class="build-options" role="group" aria-label="Choose a building"></div>
             <div class="building-info" aria-live="polite">
               <span class="building-info-label">SELECTED DESIGN</span>
               <strong id="building-name">Choose a structure</strong>
+              <span id="building-description">Choose a category and select a building to review its details.</span>
               <span id="building-footprint">Footprint —</span>
               <span id="building-cost">Cost —</span>
               <span id="building-effect">Select a building to view its properties.</span>
@@ -188,11 +178,15 @@
             <div class="card-divider"></div>
             <div class="stat-row">
               <span>Population</span>
-              <strong>01 <span class="stat-unit">/ 10</span></strong>
+              <strong>01 <span class="stat-unit">/ <span id="housing-capacity">10</span></span></strong>
             </div>
             <div class="stat-row">
               <span>Buildable area</span>
               <strong>216 <span class="stat-unit">tiles</span></strong>
+            </div>
+            <div class="stat-row">
+              <span>Defense rating</span>
+              <strong id="defense-rating">0</strong>
             </div>
           </section>
 
