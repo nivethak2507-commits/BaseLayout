@@ -12,7 +12,7 @@
   <body>
     <div class="game-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Base Layout home" data-home>
+        <a class="brand" href="#" aria-label="Base Layout home" data-action="home">
           <span class="brand-mark" aria-hidden="true">B</span>
           <span>BASE<span class="brand-light">LAYOUT</span></span>
         </a>
@@ -112,11 +112,38 @@
             </div>
             <span class="map-coordinate">SECTOR 01 · 04</span>
           </div>
+          <section class="board-toolbar" aria-label="Building tools">
+            <div class="board-toolbar-heading">
+              <span class="eyebrow">CONSTRUCTION</span>
+              <span id="board-status" class="board-status" role="status" aria-live="polite">
+                Choose a structure, then select an open tile.
+              </span>
+            </div>
+            <div class="build-options" role="group" aria-label="Choose a building">
+              <button class="build-option" type="button" data-building="house" aria-pressed="false">
+                <span class="build-icon house-build-icon" aria-hidden="true">⌂</span>
+                <span>House</span>
+              </button>
+              <button class="build-option" type="button" data-building="farm" aria-pressed="false">
+                <span class="build-icon farm-build-icon" aria-hidden="true">✳</span>
+                <span>Farm</span>
+              </button>
+              <button class="build-option" type="button" data-building="watchtower" aria-pressed="false">
+                <span class="build-icon tower-build-icon" aria-hidden="true">⌃</span>
+                <span>Watchtower</span>
+              </button>
+              <button class="build-option clear-build-option" type="button" data-building="clear" aria-pressed="false">
+                <span class="build-icon clear-build-icon" aria-hidden="true">×</span>
+                <span>Select</span>
+              </button>
+            </div>
+          </section>
           <div class="canvas-frame">
             <canvas
               id="game-canvas"
-              aria-label="Overhead view of an undeveloped settlement with a central command post"
-              role="img"
+              aria-label="Interactive 18 by 12 settlement grid. Use arrow keys to select a tile and Enter to place a chosen building."
+              role="application"
+              tabindex="0"
             >
               Your browser does not support HTML Canvas.
             </canvas>
@@ -125,8 +152,12 @@
               <span>SETTLEMENT ZONE</span>
             </div>
           </div>
+          <div class="board-readout">
+            <span id="cell-readout">NO TILE SELECTED</span>
+            <span>18 × 12 <i>·</i> GRID</span>
+          </div>
           <div class="world-footer">
-            <span><span class="key-hint">DRAG</span> to pan the map</span>
+            <span><span class="key-hint">CLICK</span> a tile to select <span class="key-hint key-hint-secondary">ENTER</span> to build</span>
             <span class="world-footer-right">
               <button class="return-button" type="button" data-action="home">← Main menu</button>
               <span>MAP SIZE <strong>18 × 12</strong></span>
