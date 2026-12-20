@@ -153,7 +153,7 @@ const RESOURCE_LABELS = Object.freeze({
 const LEVELS = Object.freeze({
   "training-base": Object.freeze({
     name: "Training Base",
-    description: "Build a steady settlement with generous supplies and room to learn.",
+    description: "Practice building placement and adjacency with a generous, calm starting setup.",
     difficulty: "Beginner",
     startingResources: Object.freeze({ timber: 150, stone: 100, rations: 90 }),
     startingBuildings: Object.freeze([
@@ -322,6 +322,39 @@ class GameState {
       score: bonuses.reduce((total, bonus) => total + bonus.points, 0),
       bonuses,
     };
+  }
+
+  getTrainingObjectives() {
+    if (this.levelId !== "training-base") {
+      return [];
+    }
+
+    const house = this.buildings.find((building) => building.type === "house");
+    const farm = this.buildings.find((building) => building.type === "farm");
+    const houseBesideCommand = house
+      && this.getAdjacentBuildings("house", house.column, house.row)
+        .some((building) => building.type === "command");
+    const farmBesideHouse = farm
+      && this.getAdjacentBuildings("farm", farm.column, farm.row)
+        .some((building) => building.type === "house");
+
+    return [
+      {
+        id: "house-adjacent-to-command",
+        label: "Place a House beside the Command Post",
+        complete: Boolean(houseBesideCommand),
+      },
+      {
+        id: "farm-adjacent-to-house",
+        label: "Place a Farm beside your House",
+        complete: Boolean(farmBesideHouse),
+      },
+      {
+        id: "adjacency-score",
+        label: "Earn at least 7 adjacency points",
+        complete: this.adjacencyScore >= 7,
+      },
+    ];
   }
 
   canAffordBuilding(type) {
@@ -1170,6 +1203,42 @@ function updateGameHud(state) {
   requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
   requireElement("#defense-rating", HTMLElement).textContent = String(defense);
   requireElement("#adjacency-score", HTMLElement).textContent = String(score);
+  updateLevelObjectives(state);
+}
+
+function updateLevelObjectives(state) {
+  const trainingCard = requireElement("#training-objectives-card", HTMLElement);
+  const nextStepCard = requireElement("#general-next-step-card", HTMLElement);
+  const objectiveList = requireElement("#level-objectives", HTMLOListElement);
+  const objectiveProgress = requireElement("#objective-progress", HTMLElement);
+  const completionMessage = requireElement("#objectives-complete", HTMLElement);
+  const objectives = state.getTrainingObjectives();
+  const completeCount = objectives.filter((objective) => objective.complete).length;
+
+  trainingCard.hidden = state.levelId !== "training-base";
+  nextStepCard.hidden = !trainingCard.hidden;
+  if (trainingCard.hidden) {
+    return;
+  }
+
+  objectiveProgress.textContent = `${completeCount} / ${objectives.length}`;
+  completionMessage.hidden = completeCount !== objectives.length;
+  objectiveList.replaceChildren();
+  objectives.forEach((objective) => {
+    const item = document.createElement("li");
+    item.className = objective.complete ? "objective-item complete" : "objective-item";
+    item.dataset.objective = objective.id;
+
+    const marker = document.createElement("span");
+    marker.className = "objective-marker";
+    marker.setAttribute("aria-hidden", "true");
+    marker.textContent = objective.complete ? "✓" : "";
+
+    const label = document.createElement("span");
+    label.textContent = objective.label;
+    item.append(marker, label);
+    objectiveList.append(item);
+  });
 }
 
 function renderBuildingOptions(category, container) {
