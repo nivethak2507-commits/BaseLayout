@@ -162,7 +162,7 @@ const LEVELS = Object.freeze({
   }),
   "advanced-strategy": Object.freeze({
     name: "Advanced Strategy",
-    description: "Navigate blocked ridge and marsh plots, stretch supplies, and plan every adjacency.",
+    description: "Navigate rocky terrain and timed patrol routes, stretch supplies, and plan every adjacency.",
     difficulty: "Advanced",
     startingResources: Object.freeze({ timber: 110, stone: 80, rations: 40 }),
     startingBuildings: Object.freeze([
@@ -177,6 +177,40 @@ const LEVELS = Object.freeze({
       { column: 7, row: 10, columns: 4, rows: 2, terrain: "ridge" },
       { column: 16, row: 6, columns: 2, rows: 6, terrain: "marsh" },
       { column: 12, row: 10, columns: 3, rows: 2, terrain: "ridge" },
+    ]),
+    movingBlockers: Object.freeze([
+      {
+        name: "Northern patrol",
+        movementInterval: 8,
+        path: Object.freeze([
+          { column: 8, row: 2 },
+          { column: 9, row: 2 },
+          { column: 10, row: 2 },
+          { column: 11, row: 2 },
+          { column: 12, row: 2 },
+          { column: 13, row: 2 },
+          { column: 14, row: 2 },
+          { column: 13, row: 2 },
+          { column: 12, row: 2 },
+          { column: 11, row: 2 },
+          { column: 10, row: 2 },
+          { column: 9, row: 2 },
+        ]),
+      },
+      {
+        name: "Southern patrol",
+        movementInterval: 8,
+        path: Object.freeze([
+          { column: 6, row: 7 },
+          { column: 7, row: 7 },
+          { column: 8, row: 7 },
+          { column: 9, row: 7 },
+          { column: 10, row: 7 },
+          { column: 9, row: 7 },
+          { column: 8, row: 7 },
+          { column: 7, row: 7 },
+        ]),
+      },
     ]),
   }),
 });
@@ -204,6 +238,18 @@ class GameState {
         for (let column = zone.column; column < zone.column + zone.columns; column += 1) {
           this.blockedCells.set(`${column},${row}`, zone.terrain);
         }
+      }
+    }
+    this.movingBlockers = (level.movingBlockers || []).map((blocker) => ({
+      ...blocker,
+      path: blocker.path.map((cell) => ({ ...cell })),
+      pathIndex: 0,
+      elapsed: 0,
+    }));
+    this.blockerRouteCells = new Set();
+    for (const blocker of this.movingBlockers) {
+      for (const cell of blocker.path) {
+        this.blockerRouteCells.add(`${cell.column},${cell.row}`);
       }
     }
     this.elapsedTime = 0;
@@ -256,7 +302,17 @@ class GameState {
         produced = true;
       }
     }
-    return produced;
+
+    let blockerMoved = false;
+    for (const blocker of this.movingBlockers) {
+      blocker.elapsed += deltaTime;
+      while (blocker.path.length > 1 && blocker.elapsed >= blocker.movementInterval) {
+        blocker.elapsed -= blocker.movementInterval;
+        blocker.pathIndex = (blocker.pathIndex + 1) % blocker.path.length;
+        blockerMoved = true;
+      }
+    }
+    return produced || blockerMoved;
   }
 
   setSettings({ showGrid, ambientMotion }) {
@@ -276,12 +332,24 @@ class GameState {
     return this.blockedCells.get(`${column},${row}`) || "grass";
   }
 
+  getMovingBlockerAt(column, row) {
+    return this.movingBlockers.find((blocker) => {
+      const position = blocker.path[blocker.pathIndex];
+      return position.column === column && position.row === row;
+    });
+  }
+
+  getNextBlockerCell(blocker) {
+    return blocker.path[(blocker.pathIndex + 1) % blocker.path.length];
+  }
+
   isCellBuildable(column, row) {
     return column >= 0
       && row >= 0
       && column < this.columns
       && row < this.rows
-      && this.getTerrainAt(column, row) === "grass";
+      && this.getTerrainAt(column, row) === "grass"
+      && !this.blockerRouteCells.has(`${column},${row}`);
   }
 
   getAvailableCellCount() {
@@ -313,6 +381,13 @@ class GameState {
     for (let y = row; y < row + definition.rows; y += 1) {
       for (let x = column; x < column + definition.columns; x += 1) {
         if (!this.isCellBuildable(x, y)) {
+          const blocker = this.getMovingBlockerAt(x, y);
+          if (blocker) {
+            return `${blocker.name} blocks this plot. Choose another open plot.`;
+          }
+          if (this.blockerRouteCells.has(`${x},${y}`)) {
+            return "This plot is on a reserved patrol route. Choose another open plot.";
+          }
           return `${definition.label} overlaps impassable terrain. Choose open plots.`;
         }
         const building = this.getBuildingAt(x, y);
@@ -629,6 +704,7 @@ class BoardRenderer {
     vignette.addColorStop(1, "rgb(9 17 11 / 32%)");
     context.fillStyle = vignette;
     context.fillRect(0, 0, width, height);
+    this.drawBlockerRoutes(tileSize, left, top);
   }
 
   drawBlockedTerrain(x, y, tileSize, terrain, column, row) {
@@ -677,6 +753,49 @@ class BoardRenderer {
       context.stroke();
     }
     context.restore();
+  }
+
+  drawBlockerRoutes(tileSize, left, top) {
+    const { context, state } = this;
+    for (const blocker of state.movingBlockers) {
+      const current = blocker.path[blocker.pathIndex];
+      const next = state.getNextBlockerCell(blocker);
+      const routeCells = new Set(blocker.path.map((cell) => `${cell.column},${cell.row}`));
+
+      context.save();
+      for (const routeCell of routeCells) {
+        const [column, row] = routeCell.split(",").map(Number);
+        const x = left + column * tileSize;
+        const y = top + row * tileSize;
+        const isCurrent = column === current.column && row === current.row;
+        const isNext = column === next.column && row === next.row;
+        context.fillStyle = isCurrent
+          ? "rgb(199 83 63 / 68%)"
+          : isNext
+            ? "rgb(233 183 94 / 36%)"
+            : "rgb(224 182 103 / 14%)";
+        context.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+        context.strokeStyle = isCurrent ? "#ffb18e" : "#dfb96e";
+        context.lineWidth = isCurrent ? 2 : 1;
+        context.setLineDash(isCurrent || isNext ? [] : [3, 3]);
+        context.strokeRect(x + 3, y + 3, tileSize - 6, tileSize - 6);
+      }
+
+      const currentX = left + current.column * tileSize;
+      const currentY = top + current.row * tileSize;
+      const direction = next.column >= current.column ? "→" : "←";
+      context.setLineDash([]);
+      context.fillStyle = "#fff0d6";
+      context.font = `600 ${Math.max(10, tileSize * 0.46)}px 'DM Mono', Consolas, monospace`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(
+        direction,
+        currentX + tileSize / 2,
+        currentY + tileSize / 2,
+      );
+      context.restore();
+    }
   }
 
   drawGrid() {
@@ -1481,6 +1600,7 @@ class Game {
   update(deltaTime) {
     if (this.state.update(deltaTime)) {
       this.onStateChanged(this.state);
+      this.input.updatePlacementPreview(this.state.previewCell);
     }
   }
 
@@ -1546,6 +1666,7 @@ function updateLevelObjectives(state) {
   const objectiveTitle = requireElement("#objectives-title", HTMLElement);
   const objectiveProgress = requireElement("#objective-progress", HTMLElement);
   const levelHint = requireElement("#objective-level-hint", HTMLElement);
+  const blockerStatus = requireElement("#blocker-status", HTMLElement);
   const completionMessage = requireElement("#objectives-complete", HTMLElement);
   const objectives = state.getLevelObjectives();
   const completeCount = objectives.filter((objective) => objective.complete).length;
@@ -1561,7 +1682,22 @@ function updateLevelObjectives(state) {
   levelHint.hidden = isTraining;
   objectiveEyebrow.textContent = isTraining ? "RELAXED TRAINING" : "ADVANCED STRATEGY";
   objectiveTitle.textContent = isTraining ? "Training Base" : "Secure the frontier";
-  levelHint.textContent = "Ridge and marsh plots are blocked. The required House, Quarry, and Barracks cost 90 Timber and 70 Stone total; save resources for them.";
+  levelHint.textContent = "Ridge, marsh, and amber patrol routes are no-build areas. The required House, Quarry, and Barracks cost 90 Timber and 70 Stone total; save resources for them.";
+  blockerStatus.hidden = state.movingBlockers.length === 0;
+  if (!blockerStatus.hidden) {
+    const formatCell = (cell) =>
+      `C${String(cell.column + 1).padStart(2, "0")} R${String(cell.row + 1).padStart(2, "0")}`;
+    const blockerPositions = state.movingBlockers
+      .map((blocker) => {
+        const current = blocker.path[blocker.pathIndex];
+        const next = state.getNextBlockerCell(blocker);
+        return `${blocker.name}: ${formatCell(current)} → ${formatCell(next)}`;
+      })
+      .join(" · ");
+    const interval = state.movingBlockers[0].movementInterval;
+    blockerStatus.textContent =
+      `Amber lanes are reserved. Red arrows show the blocked cell and next step. ${blockerPositions}. Patrols move every ${interval} seconds.`;
+  }
   objectiveProgress.textContent = `${completeCount} / ${objectives.length}`;
   completionMessage.hidden = !state.levelCompleted;
   completionMessage.textContent = isTraining
