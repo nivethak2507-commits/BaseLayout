@@ -12,17 +12,98 @@
   <body>
     <div class="game-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Base Layout home">
+        <a class="brand" href="#" aria-label="Base Layout home" data-home>
           <span class="brand-mark" aria-hidden="true">B</span>
           <span>BASE<span class="brand-light">LAYOUT</span></span>
         </a>
         <div class="topbar-status">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>New settlement</span>
+          <span>FIELD OPERATIONS ONLINE</span>
         </div>
       </header>
 
-      <main class="game-layout">
+      <main id="main-menu" class="menu-screen">
+        <section class="menu-copy" aria-labelledby="game-title">
+          <p class="eyebrow"><span class="eyebrow-line"></span> A FRONTIER IS YOURS TO SHAPE</p>
+          <h1 id="game-title">Build a home.<br><span>Shape a world.</span></h1>
+          <p class="menu-description">
+            Every great civilization starts with a single outpost. Gather your people,
+            plan your defenses, and turn untouched land into a thriving stronghold.
+          </p>
+
+          <nav class="menu-actions" aria-label="Main menu">
+            <button class="menu-button primary-button" type="button" data-action="play">
+              <span class="button-icon" aria-hidden="true">▶</span>
+              <span>Play Game</span>
+              <span class="button-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="menu-button" type="button" data-action="levels">
+              <span class="button-icon level-icon" aria-hidden="true">▦</span>
+              <span>Level Selection</span>
+              <span class="button-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="menu-button" type="button" data-action="instructions">
+              <span class="button-icon help-icon" aria-hidden="true">?</span>
+              <span>Instructions</span>
+              <span class="button-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="menu-button" type="button" data-action="settings">
+              <span class="button-icon settings-icon" aria-hidden="true">⚙</span>
+              <span>Settings</span>
+              <span class="button-arrow" aria-hidden="true">→</span>
+            </button>
+          </nav>
+
+          <div class="menu-footnote">
+            <span class="footnote-rule"></span>
+            <span>YOUR LAND. YOUR LEGACY.</span>
+          </div>
+        </section>
+
+        <section class="menu-art" aria-label="Illustrated frontier map">
+          <div class="map-frame">
+            <div class="map-topline">
+              <span><span class="live-dot"></span> LIVE WORLD</span>
+              <span>GREENFIELDS <i>·</i> 01</span>
+            </div>
+            <div class="map-art" aria-hidden="true">
+              <div class="map-ridge ridge-one"></div>
+              <div class="map-ridge ridge-two"></div>
+              <div class="map-water"></div>
+              <div class="map-forest forest-one"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="map-forest forest-two"><i></i><i></i><i></i><i></i></div>
+              <div class="map-road road-main"></div>
+              <div class="map-road road-branch"></div>
+              <svg class="map-route" viewBox="0 0 640 480" preserveAspectRatio="none">
+                <path d="M92 383 C158 348 172 290 268 279 S378 232 408 163 S490 115 556 87"></path>
+              </svg>
+              <div class="map-settlement">
+                <span class="settlement-ring"></span>
+                <span class="settlement-core"><i></i></span>
+              </div>
+              <div class="map-pin pin-north"><span>WATCHTOWER</span><i></i></div>
+              <div class="map-pin pin-east"><span>RIVER CROSSING</span><i></i></div>
+              <div class="map-pin pin-south"><span>OUTPOST 01</span><i></i></div>
+              <div class="map-compass"><span>N</span><i>↑</i></div>
+              <div class="map-coordinates">42°18' N<br>18°04' E</div>
+              <div class="map-scale"><i></i><span>2 KM</span></div>
+            </div>
+            <div class="map-bottomline">
+              <span><i class="legend-settlement"></i> YOUR SETTLEMENT</span>
+              <span>SECTOR 01 / 04</span>
+            </div>
+            <div class="map-stamp" aria-hidden="true"><span>BL</span><i>EST. 01</i></div>
+          </div>
+          <div class="map-side-note"><span>FIELD NOTES</span><i>01 — 04</i></div>
+        </section>
+
+        <div class="menu-footer">
+          <span>BASE LAYOUT <i>·</i> PRE-ALPHA</span>
+          <span>AN UNCHARTED WORLD AWAITS</span>
+        </div>
+      </main>
+
+      <main id="game-screen" class="game-layout" hidden>
         <section class="world-panel" aria-labelledby="world-title">
           <div class="panel-heading">
             <div>
@@ -46,7 +127,10 @@
           </div>
           <div class="world-footer">
             <span><span class="key-hint">DRAG</span> to pan the map</span>
-            <span class="world-footer-right">MAP SIZE <strong>18 × 12</strong></span>
+            <span class="world-footer-right">
+              <button class="return-button" type="button" data-action="home">← Main menu</button>
+              <span>MAP SIZE <strong>18 × 12</strong></span>
+            </span>
           </div>
         </section>
 
@@ -110,6 +194,74 @@
           <p class="version-label">BASE LAYOUT <span>·</span> PRE-ALPHA</p>
         </aside>
       </main>
+
+      <dialog class="menu-dialog" id="levels-dialog" aria-labelledby="levels-title">
+        <form method="dialog">
+          <button class="dialog-close" aria-label="Close level selection">×</button>
+        </form>
+        <p class="eyebrow">CHOOSE YOUR FRONTIER</p>
+        <h2 id="levels-title">Select a sector</h2>
+        <p class="dialog-intro">Each land has its own challenges. Your journey starts here.</p>
+        <div class="level-list">
+          <button class="level-option selected" type="button" data-level="The Greenfields">
+            <span class="level-number">01</span>
+            <span class="level-details"><strong>The Greenfields</strong><small>Fertile land · Ideal for new settlers</small></span>
+            <span class="level-state">AVAILABLE</span>
+          </button>
+          <button class="level-option locked" type="button" aria-disabled="true">
+            <span class="level-number">02</span>
+            <span class="level-details"><strong>The Ashen Ridge</strong><small>Harsh highlands · Coming soon</small></span>
+            <span class="level-state">LOCKED</span>
+          </button>
+          <button class="level-option locked" type="button" aria-disabled="true">
+            <span class="level-number">03</span>
+            <span class="level-details"><strong>Stillwater Basin</strong><small>Floodplains · Coming soon</small></span>
+            <span class="level-state">LOCKED</span>
+          </button>
+        </div>
+        <button class="dialog-primary" type="button" data-action="start-selected">Begin expedition <span>↗</span></button>
+      </dialog>
+
+      <dialog class="menu-dialog compact-dialog" id="instructions-dialog" aria-labelledby="instructions-title">
+        <form method="dialog">
+          <button class="dialog-close" aria-label="Close instructions">×</button>
+        </form>
+        <p class="eyebrow">SETTLER'S FIELD GUIDE</p>
+        <h2 id="instructions-title">The first steps</h2>
+        <p class="dialog-intro">A good base is built with patience and a plan.</p>
+        <ol class="guide-list">
+          <li><span>01</span><div><strong>Survey your land</strong><p>Take in the surrounding terrain before laying your foundations.</p></div></li>
+          <li><span>02</span><div><strong>Gather what you need</strong><p>Timber, stone, and rations keep your settlement moving forward.</p></div></li>
+          <li><span>03</span><div><strong>Build with purpose</strong><p>Place structures thoughtfully and leave room for your community to grow.</p></div></li>
+        </ol>
+        <button class="dialog-primary" type="button" data-action="close-dialog">Understood <span>→</span></button>
+      </dialog>
+
+      <dialog class="menu-dialog compact-dialog" id="settings-dialog" aria-labelledby="settings-title">
+        <form method="dialog">
+          <button class="dialog-close" aria-label="Close settings">×</button>
+        </form>
+        <p class="eyebrow">MAKE IT YOURS</p>
+        <h2 id="settings-title">Settings</h2>
+        <p class="dialog-intro">Tune your view of the frontier.</p>
+        <div class="setting-row">
+          <span><strong>Map grid</strong><small>Show tile boundaries while playing</small></span>
+          <label class="switch">
+            <input id="grid-setting" type="checkbox" checked>
+            <span class="switch-track"></span>
+            <span class="visually-hidden">Show map grid</span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <span><strong>Ambient motion</strong><small>Subtle movement in the game world</small></span>
+          <label class="switch">
+            <input id="motion-setting" type="checkbox" checked>
+            <span class="switch-track"></span>
+            <span class="visually-hidden">Enable ambient motion</span>
+          </label>
+        </div>
+        <button class="dialog-primary" type="button" data-action="close-dialog">Done <span>✓</span></button>
+      </dialog>
     </div>
   </body>
 </html>
