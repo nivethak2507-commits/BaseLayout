@@ -1198,6 +1198,13 @@ button {
   line-height: 1.45;
 }
 
+#building-adjacency {
+  grid-column: 1 / -1;
+  color: #d3cb9c;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
 .build-option {
   --building-accent: #b7d77f;
   min-width: 0;

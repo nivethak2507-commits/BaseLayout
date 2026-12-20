@@ -10,6 +10,13 @@ const BUILDING_CATEGORIES = Object.freeze({
   defensive: { label: "Defensive" },
 });
 
+const ADJACENCY_BONUSES = Object.freeze({
+  residential: { resource: 2, production: 3, defensive: 1, command: 2 },
+  resource: { residential: 2, production: 2, defensive: 1, command: 1 },
+  production: { residential: 3, resource: 2, defensive: 1, command: 1 },
+  defensive: { residential: 1, resource: 1, production: 1, command: 2 },
+});
+
 const BUILDING_TYPES = Object.freeze({
   house: {
     label: "House",
@@ -21,6 +28,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 30, stone: 10 },
     effect: "Housing capacity +2",
     capacity: 2,
+    adjacencyBonuses: ADJACENCY_BONUSES.residential,
   },
   cottage: {
     label: "Cottage",
@@ -32,6 +40,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 45, stone: 20 },
     effect: "Housing capacity +4",
     capacity: 4,
+    adjacencyBonuses: ADJACENCY_BONUSES.residential,
   },
   "lumber-camp": {
     label: "Lumber Camp",
@@ -43,6 +52,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 35, stone: 10 },
     effect: "Produces 2 timber every 20 seconds",
     production: { timber: 2, interval: 20 },
+    adjacencyBonuses: ADJACENCY_BONUSES.resource,
   },
   quarry: {
     label: "Quarry",
@@ -54,6 +64,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 25, stone: 25 },
     effect: "Produces 2 stone every 20 seconds",
     production: { stone: 2, interval: 20 },
+    adjacencyBonuses: ADJACENCY_BONUSES.resource,
   },
   farm: {
     label: "Farm",
@@ -65,6 +76,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 40, stone: 15 },
     effect: "Produces 2 rations every 20 seconds",
     production: { rations: 2, interval: 20 },
+    adjacencyBonuses: ADJACENCY_BONUSES.production,
   },
   orchard: {
     label: "Orchard",
@@ -76,6 +88,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 30, stone: 10 },
     effect: "Produces 1 ration every 10 seconds",
     production: { rations: 1, interval: 10 },
+    adjacencyBonuses: ADJACENCY_BONUSES.production,
   },
   watchtower: {
     label: "Watchtower",
@@ -87,6 +100,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 25, stone: 30 },
     effect: "Defense rating +2",
     defense: 2,
+    adjacencyBonuses: ADJACENCY_BONUSES.defensive,
   },
   barracks: {
     label: "Barracks",
@@ -98,6 +112,7 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 35, stone: 35 },
     effect: "Defense rating +4",
     defense: 4,
+    adjacencyBonuses: ADJACENCY_BONUSES.defensive,
   },
 });
 
@@ -117,8 +132,10 @@ class GameState {
     this.activeBuilding = null;
     this.selectedCell = null;
     this.hoveredCell = null;
+    this.score = 0;
+    this.adjacencyScore = 0;
     this.buildings = [
-      { type: "command", column: 8, row: 5, columns: 2, rows: 2 },
+      { type: "command", category: "command", column: 8, row: 5, columns: 2, rows: 2 },
     ];
     this.resources = { timber: 120, stone: 80, rations: 60 };
   }
@@ -190,6 +207,47 @@ class GameState {
     return true;
   }
 
+  getAdjacentBuildings(type, column, row) {
+    const definition = BUILDING_TYPES[type];
+    const neighbors = new Set();
+    const checkCell = (neighborColumn, neighborRow) => {
+      const building = this.getBuildingAt(neighborColumn, neighborRow);
+      if (building) {
+        neighbors.add(building);
+      }
+    };
+
+    for (let offset = 0; offset < definition.columns; offset += 1) {
+      checkCell(column + offset, row - 1);
+      checkCell(column + offset, row + definition.rows);
+    }
+    for (let offset = 0; offset < definition.rows; offset += 1) {
+      checkCell(column - 1, row + offset);
+      checkCell(column + definition.columns, row + offset);
+    }
+
+    return [...neighbors];
+  }
+
+  calculateAdjacency(type, column, row) {
+    const definition = BUILDING_TYPES[type];
+    const neighbors = this.getAdjacentBuildings(type, column, row);
+    const bonuses = neighbors.map((building) => {
+      const category = building.category
+        || BUILDING_TYPES[building.type]?.category
+        || "command";
+      const points = definition.adjacencyBonuses[category]
+        ?? ADJACENCY_BONUSES[category]?.[definition.category]
+        ?? 0;
+      return { building, points };
+    }).filter((bonus) => bonus.points > 0);
+
+    return {
+      score: bonuses.reduce((total, bonus) => total + bonus.points, 0),
+      bonuses,
+    };
+  }
+
   canAffordBuilding(type) {
     const definition = BUILDING_TYPES[type];
     return Boolean(definition)
@@ -215,6 +273,7 @@ class GameState {
       return { placed: false, message: `Not enough resources. Need ${missing}.` };
     }
 
+    const adjacency = this.calculateAdjacency(type, cell.column, cell.row);
     for (const [resource, amount] of Object.entries(definition.cost)) {
       this.resources[resource] -= amount;
     }
@@ -227,10 +286,14 @@ class GameState {
       rows: definition.rows,
       productionElapsed: 0,
     });
+    this.adjacencyScore += adjacency.score;
+    this.score += adjacency.score;
 
     return {
       placed: true,
       message: `${definition.label} placed at C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}.`,
+      adjacencyScore: adjacency.score,
+      adjacencyBonuses: adjacency.bonuses,
     };
   }
 
@@ -246,7 +309,7 @@ class GameState {
         stats.defense += definition.defense || 0;
       }
       return stats;
-    }, { housingCapacity: 10, defense: 0 });
+    }, { housingCapacity: 10, defense: 0, score: this.score });
   }
 }
 
@@ -692,6 +755,7 @@ class BoardInput {
       this.buildingInfo.footprint.textContent = "Footprint —";
       this.buildingInfo.cost.textContent = "Cost —";
       this.buildingInfo.effect.textContent = "Select a building to view its properties.";
+      this.buildingInfo.adjacency.textContent = "Adjacency bonuses —";
       return;
     }
 
@@ -704,6 +768,11 @@ class BoardInput {
       `Footprint ${definition.columns} × ${definition.rows}`;
     this.buildingInfo.cost.textContent = `Cost ${cost}`;
     this.buildingInfo.effect.textContent = definition.effect;
+    const adjacency = Object.entries(definition.adjacencyBonuses)
+      .map(([category, points]) =>
+        `${BUILDING_CATEGORIES[category]?.label ?? "Command post"} +${points}`)
+      .join(" · ");
+    this.buildingInfo.adjacency.textContent = `Adjacency ${adjacency}`;
   }
 
   handlePointerMove(event) {
@@ -781,7 +850,14 @@ class BoardInput {
 
   placeSelectedBuilding(cell) {
     const result = this.state.placeBuilding(this.state.activeBuilding, cell);
-    this.statusElement.textContent = result.message;
+    let message = result.message;
+    if (result.placed && result.adjacencyScore > 0) {
+      const neighbors = result.adjacencyBonuses
+        .map(({ building, points }) => `${this.state.getBuildingLabel(building.type)} +${points}`)
+        .join(", ");
+      message += ` Adjacency bonus +${result.adjacencyScore} (${neighbors}).`;
+    }
+    this.statusElement.textContent = message;
     if (result.placed) {
       this.onStateChanged(this.state);
     }
@@ -892,9 +968,10 @@ function updateGameHud(state) {
       element.textContent = String(resources[resource]);
     }
   });
-  const { housingCapacity, defense } = state.getSettlementStats();
+  const { housingCapacity, defense, score } = state.getSettlementStats();
   requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
   requireElement("#defense-rating", HTMLElement).textContent = String(defense);
+  requireElement("#adjacency-score", HTMLElement).textContent = String(score);
 }
 
 function renderBuildingOptions(category, container) {
@@ -1087,6 +1164,7 @@ const buildingInfo = {
   footprint: requireElement("#building-footprint", HTMLElement),
   cost: requireElement("#building-cost", HTMLElement),
   effect: requireElement("#building-effect", HTMLElement),
+  adjacency: requireElement("#building-adjacency", HTMLElement),
 };
 const game = new Game(canvas, boardStatus, cellReadout, buildingInfo, updateGameHud);
 updateGameHud(game.state);
