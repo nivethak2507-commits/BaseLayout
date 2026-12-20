@@ -197,6 +197,7 @@ class GameState {
     this.previewCell = null;
     this.score = 0;
     this.adjacencyScore = 0;
+    this.levelCompleted = false;
     this.buildings = level.startingBuildings.map(({ type, column, row }) => {
       const definition = type === "command"
         ? { category: "command", columns: 2, rows: 2 }
@@ -385,12 +386,18 @@ class GameState {
     });
     this.adjacencyScore += adjacency.score;
     this.score += adjacency.score;
+    const alreadyComplete = this.levelCompleted;
+    if (this.levelId === "training-base") {
+      this.levelCompleted = this.getTrainingObjectives()
+        .every((objective) => objective.complete);
+    }
 
     return {
       placed: true,
       message: `${definition.label} placed at C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}.`,
       adjacencyScore: adjacency.score,
       adjacencyBonuses: adjacency.bonuses,
+      levelCompleted: this.levelCompleted && !alreadyComplete,
     };
   }
 
@@ -1246,10 +1253,19 @@ class Game {
     buildingInfo,
     placementPreview,
     tutorialElements,
+    completionElements,
     onStateChanged,
   ) {
     this.state = new GameState();
     this.tutorial = new TrainingTutorial(tutorialElements);
+    this.completionElements = completionElements;
+    completionElements.dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+    });
+    completionElements.continueButton.addEventListener("click", () => {
+      completionElements.dialog.close();
+      this.start();
+    });
     this.renderer = new BoardRenderer(canvas, this.state);
     this.input = new BoardInput(
       canvas,
@@ -1260,7 +1276,15 @@ class Game {
       buildingInfo,
       placementPreview,
       onStateChanged,
-      (result, state) => this.tutorial.handleBuildingPlaced(result, state),
+      (result, state) => {
+        this.tutorial.handleBuildingPlaced(result, state);
+        if (result.levelCompleted) {
+          this.stop();
+          completionElements.title.textContent = `${state.level.name} complete!`;
+          completionElements.score.textContent = String(state.adjacencyScore);
+          completionElements.dialog.showModal();
+        }
+      },
     );
     this.onStateChanged = onStateChanged;
     this.running = false;
@@ -1562,6 +1586,9 @@ function initializeMenu(game) {
       case "home":
         event.preventDefault();
         game.stop();
+        if (game.completionElements.dialog.open) {
+          game.completionElements.dialog.close();
+        }
         gameScreen.hidden = true;
         menuScreen.hidden = false;
         break;
@@ -1627,6 +1654,12 @@ const tutorialElements = {
   continueButton: requireElement("#tutorial-continue", HTMLButtonElement),
   skipButton: requireElement("#tutorial-skip", HTMLButtonElement),
 };
+const completionElements = {
+  dialog: requireElement("#level-complete-dialog", HTMLDialogElement),
+  title: requireElement("#completion-title", HTMLElement),
+  score: requireElement("#completion-score", HTMLElement),
+  continueButton: requireElement("#continue-after-completion", HTMLButtonElement),
+};
 const game = new Game(
   canvas,
   boardStatus,
@@ -1634,6 +1667,7 @@ const game = new Game(
   buildingInfo,
   placementPreview,
   tutorialElements,
+  completionElements,
   updateGameHud,
 );
 updateGameHud(game.state);

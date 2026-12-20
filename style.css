@@ -944,6 +944,77 @@ button {
   font-size: 15px;
 }
 
+.completion-dialog {
+  width: min(430px, calc(100vw - 32px));
+  text-align: center;
+}
+
+.completion-emblem {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  margin: 0 auto 17px;
+  border: 1px solid #829e59;
+  border-radius: 50%;
+  background: #293a26;
+  color: #d7f294;
+  font-size: 25px;
+  box-shadow: 0 0 26px rgb(196 229 130 / 15%);
+}
+
+.completion-dialog > .eyebrow {
+  text-align: center;
+}
+
+.completion-dialog h2 {
+  font-size: 24px;
+}
+
+.completion-dialog .dialog-intro {
+  margin-bottom: 18px;
+}
+
+.completion-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.completion-stats > div {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #334333;
+  border-radius: 7px;
+  background: rgb(27 39 29 / 74%);
+}
+
+.completion-stats span {
+  color: #8f9d90;
+  font-size: 9px;
+}
+
+.completion-stats strong {
+  color: #d7f294;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.completion-menu {
+  margin-top: 15px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: #9baa9d;
+  font-size: 10px;
+}
+
+.completion-menu:hover {
+  color: #e2e9df;
+}
+
 .guide-list {
   display: grid;
   gap: 0;

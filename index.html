@@ -258,6 +258,34 @@
         </aside>
       </main>
 
+      <dialog
+        class="menu-dialog completion-dialog"
+        id="level-complete-dialog"
+        aria-labelledby="completion-title"
+        aria-describedby="completion-description"
+      >
+        <div class="completion-emblem" aria-hidden="true">✓</div>
+        <p class="eyebrow">LEVEL 1 · TRAINING BASE</p>
+        <h2 id="completion-title">Training Base complete!</h2>
+        <p id="completion-description" class="dialog-intro">
+          You completed every building and adjacency objective. Your settlement is ready to grow.
+        </p>
+        <div class="completion-stats">
+          <div>
+            <span>Objectives</span>
+            <strong>3 / 3</strong>
+          </div>
+          <div>
+            <span>Adjacency score</span>
+            <strong id="completion-score">7</strong>
+          </div>
+        </div>
+        <button id="continue-after-completion" class="dialog-primary" type="button">
+          Continue building <span>→</span>
+        </button>
+        <button class="completion-menu" type="button" data-action="home">Return to main menu</button>
+      </dialog>
+
       <dialog class="menu-dialog" id="levels-dialog" aria-labelledby="levels-title">
         <form method="dialog">
           <button class="dialog-close" aria-label="Close level selection">×</button>
