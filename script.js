@@ -11,11 +11,47 @@ const BUILDING_CATEGORIES = Object.freeze({
 });
 
 const ADJACENCY_BONUSES = Object.freeze({
-  residential: { resource: 2, production: 3, defensive: 1, command: 2 },
-  resource: { residential: 2, production: 2, defensive: 1, command: 1 },
-  production: { residential: 3, resource: 2, defensive: 1, command: 1 },
-  defensive: { residential: 1, resource: 1, production: 1, command: 2 },
+  "barracks|command": 4,
+  "barracks|cottage": 3,
+  "barracks|house": 3,
+  "barracks|lumber-camp": 1,
+  "barracks|orchard": 1,
+  "barracks|quarry": 4,
+  "barracks|watchtower": 2,
+  "command|cottage": 3,
+  "command|farm": 2,
+  "command|house": 2,
+  "command|lumber-camp": 1,
+  "command|orchard": 2,
+  "command|quarry": 1,
+  "command|watchtower": 3,
+  "cottage|farm": 6,
+  "cottage|house": 1,
+  "cottage|lumber-camp": 2,
+  "cottage|orchard": 5,
+  "cottage|quarry": 1,
+  "cottage|watchtower": 2,
+  "farm|house": 5,
+  "farm|lumber-camp": 3,
+  "farm|orchard": 2,
+  "farm|quarry": 2,
+  "farm|watchtower": 1,
+  "house|lumber-camp": 2,
+  "house|orchard": 4,
+  "house|quarry": 1,
+  "house|watchtower": 2,
+  "lumber-camp|orchard": 3,
+  "lumber-camp|quarry": 1,
+  "lumber-camp|watchtower": 1,
+  "orchard|quarry": 2,
+  "orchard|watchtower": 1,
+  "quarry|watchtower": 3,
 });
+
+function getAdjacencyBonus(firstType, secondType) {
+  const pair = [firstType, secondType].sort().join("|");
+  return ADJACENCY_BONUSES[pair] || 0;
+}
 
 const BUILDING_TYPES = Object.freeze({
   house: {
@@ -28,7 +64,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 30, stone: 10 },
     effect: "Housing capacity +2",
     capacity: 2,
-    adjacencyBonuses: ADJACENCY_BONUSES.residential,
   },
   cottage: {
     label: "Cottage",
@@ -40,7 +75,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 45, stone: 20 },
     effect: "Housing capacity +4",
     capacity: 4,
-    adjacencyBonuses: ADJACENCY_BONUSES.residential,
   },
   "lumber-camp": {
     label: "Lumber Camp",
@@ -52,7 +86,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 35, stone: 10 },
     effect: "Produces 2 timber every 20 seconds",
     production: { timber: 2, interval: 20 },
-    adjacencyBonuses: ADJACENCY_BONUSES.resource,
   },
   quarry: {
     label: "Quarry",
@@ -64,7 +97,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 25, stone: 25 },
     effect: "Produces 2 stone every 20 seconds",
     production: { stone: 2, interval: 20 },
-    adjacencyBonuses: ADJACENCY_BONUSES.resource,
   },
   farm: {
     label: "Farm",
@@ -76,7 +108,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 40, stone: 15 },
     effect: "Produces 2 rations every 20 seconds",
     production: { rations: 2, interval: 20 },
-    adjacencyBonuses: ADJACENCY_BONUSES.production,
   },
   orchard: {
     label: "Orchard",
@@ -88,7 +119,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 30, stone: 10 },
     effect: "Produces 1 ration every 10 seconds",
     production: { rations: 1, interval: 10 },
-    adjacencyBonuses: ADJACENCY_BONUSES.production,
   },
   watchtower: {
     label: "Watchtower",
@@ -100,7 +130,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 25, stone: 30 },
     effect: "Defense rating +2",
     defense: 2,
-    adjacencyBonuses: ADJACENCY_BONUSES.defensive,
   },
   barracks: {
     label: "Barracks",
@@ -112,7 +141,6 @@ const BUILDING_TYPES = Object.freeze({
     cost: { timber: 35, stone: 35 },
     effect: "Defense rating +4",
     defense: 4,
-    adjacencyBonuses: ADJACENCY_BONUSES.defensive,
   },
 });
 
@@ -230,15 +258,9 @@ class GameState {
   }
 
   calculateAdjacency(type, column, row) {
-    const definition = BUILDING_TYPES[type];
     const neighbors = this.getAdjacentBuildings(type, column, row);
     const bonuses = neighbors.map((building) => {
-      const category = building.category
-        || BUILDING_TYPES[building.type]?.category
-        || "command";
-      const points = definition.adjacencyBonuses[category]
-        ?? ADJACENCY_BONUSES[category]?.[definition.category]
-        ?? 0;
+      const points = getAdjacencyBonus(type, building.type);
       return { building, points };
     }).filter((bonus) => bonus.points > 0);
 
@@ -768,11 +790,17 @@ class BoardInput {
       `Footprint ${definition.columns} × ${definition.rows}`;
     this.buildingInfo.cost.textContent = `Cost ${cost}`;
     this.buildingInfo.effect.textContent = definition.effect;
-    const adjacency = Object.entries(definition.adjacencyBonuses)
-      .map(([category, points]) =>
-        `${BUILDING_CATEGORIES[category]?.label ?? "Command post"} +${points}`)
+    const adjacency = Object.entries(ADJACENCY_BONUSES)
+      .map(([pair, points]) => ({ types: pair.split("|"), points }))
+      .filter(({ types }) => types.includes(type))
+      .map(({ types, points }) => {
+        const neighborType = types.find((buildingType) => buildingType !== type);
+        return `${this.state.getBuildingLabel(neighborType)} +${points}`;
+      })
       .join(" · ");
-    this.buildingInfo.adjacency.textContent = `Adjacency ${adjacency}`;
+    this.buildingInfo.adjacency.textContent = adjacency
+      ? `Neighbor bonuses ${adjacency}`
+      : "Neighbor bonuses none";
   }
 
   handlePointerMove(event) {

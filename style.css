@@ -1203,6 +1203,7 @@ button {
   color: #d3cb9c;
   font-size: 8px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .build-option {
