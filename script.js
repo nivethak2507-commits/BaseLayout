@@ -155,6 +155,7 @@ const BUILDING_PLACEMENT_POINTS = 10;
 const LEVELS = Object.freeze({
   "training-base": Object.freeze({
     name: "Training Base",
+    levelNumber: 1,
     description: "Practice building placement and adjacency with a generous, calm starting setup.",
     difficulty: "Beginner",
     targetScore: 100,
@@ -166,6 +167,7 @@ const LEVELS = Object.freeze({
   }),
   "advanced-strategy": Object.freeze({
     name: "Advanced Strategy",
+    levelNumber: 2,
     description: "Complete your objectives in three minutes while navigating rocky terrain and patrol routes.",
     difficulty: "Advanced",
     targetScore: 140,
@@ -1740,7 +1742,7 @@ class Game {
     const completedCount = state.getLevelObjectives()
       .filter((objective) => objective.complete)
       .length;
-    const levelNumber = state.levelId === "training-base" ? "1" : "2";
+    const levelNumber = String(state.level.levelNumber).padStart(2, "0");
 
     elements.dialog.classList.toggle("timed-out", !completed);
     elements.emblem.textContent = completed ? "✓" : "!";
@@ -1803,11 +1805,23 @@ function updateGameHud(state) {
     }
   });
   const { housingCapacity, defense } = state.getSettlementStats();
+  const scoreTarget = state.level.targetScore;
+  const scoreMeter = requireElement("#score-meter", HTMLElement);
+  const scoreMeterFill = requireElement("#score-meter-fill", HTMLElement);
+  const scoreSummary = requireElement("#score-summary", HTMLElement);
+  const scoreProgress = Math.min(state.score, scoreTarget);
+  requireElement("#level-badge", HTMLElement).textContent =
+    `LEVEL ${String(state.level.levelNumber).padStart(2, "0")}`;
   requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
   requireElement("#defense-rating", HTMLElement).textContent = String(defense);
   requireElement("#game-score", HTMLElement).textContent = String(state.score);
   requireElement("#bonus-points", HTMLElement).textContent = String(state.bonusPoints);
-  requireElement("#score-target", HTMLElement).textContent = String(state.level.targetScore);
+  requireElement("#score-target", HTMLElement).textContent = String(scoreTarget);
+  scoreMeter.setAttribute("aria-valuemax", String(scoreTarget));
+  scoreMeter.setAttribute("aria-valuenow", String(scoreProgress));
+  scoreMeter.setAttribute("aria-valuetext", `${state.score} of ${scoreTarget} points`);
+  scoreMeterFill.style.width = `${(scoreProgress / scoreTarget) * 100}%`;
+  scoreSummary.classList.toggle("target-reached", state.score >= scoreTarget);
   requireElement("#adjacency-score", HTMLElement).textContent = String(state.adjacencyScore);
   requireElement("#buildable-area", HTMLElement).textContent =
     String(state.getAvailableCellCount());
@@ -1859,6 +1873,10 @@ function updateLevelObjectives(state) {
       `Amber lanes are reserved. Red arrows show the blocked cell and next step. ${blockerPositions}. Patrols move every ${interval} seconds.`;
   }
   objectiveProgress.textContent = `${completeCount} / ${objectives.length}`;
+  objectiveProgress.setAttribute(
+    "aria-label",
+    `${completeCount} of ${objectives.length} objectives complete`,
+  );
   levelTimer.hidden = state.timeRemaining === null;
   if (state.timeRemaining !== null) {
     const secondsRemaining = Math.ceil(state.timeRemaining);

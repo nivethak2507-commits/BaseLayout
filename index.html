@@ -176,13 +176,43 @@
                 <p class="eyebrow">OVERVIEW</p>
                 <h2>Settlement</h2>
               </div>
-              <span class="level-badge">LVL 01</span>
+              <span id="level-badge" class="level-badge">LEVEL 01</span>
             </div>
             <div class="settlement-status">
               <span class="status-dot" aria-hidden="true"></span>
               <span>Outpost established</span>
             </div>
             <div class="card-divider"></div>
+            <section class="score-summary" id="score-summary" aria-label="Score summary">
+              <div class="score-summary-heading">
+                <div class="score-summary-current">
+                  <span class="score-summary-label">CURRENT SCORE</span>
+                  <div><strong id="game-score">0</strong><span>PTS</span></div>
+                </div>
+                <div class="score-target">
+                  <span class="score-summary-label">TARGET</span>
+                  <strong id="score-target">100</strong>
+                </div>
+              </div>
+              <div
+                id="score-meter"
+                class="score-meter"
+                role="progressbar"
+                aria-label="Score progress toward target"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-valuetext="0 of 100 points"
+              >
+                <span id="score-meter-fill" class="score-meter-fill"></span>
+              </div>
+              <div class="score-summary-footer">
+                <span title="Adjacency bonuses plus one-time objective rewards">
+                  Bonus points <strong id="bonus-points">0</strong>
+                </span>
+                <span>Adjacency <strong id="adjacency-score">0</strong></span>
+              </div>
+            </section>
             <div class="stat-row">
               <span>Population</span>
               <strong>01 <span class="stat-unit">/ <span id="housing-capacity">10</span></span></strong>
@@ -194,22 +224,6 @@
             <div class="stat-row">
               <span>Defense rating</span>
               <strong id="defense-rating">0</strong>
-            </div>
-            <div class="stat-row score-row">
-              <span>Current score</span>
-              <strong id="game-score">0</strong>
-            </div>
-            <div class="stat-row bonus-row" title="Adjacency bonuses and objective completion rewards">
-              <span>Bonus points</span>
-              <strong id="bonus-points">0</strong>
-            </div>
-            <div class="stat-row target-row">
-              <span>Target score</span>
-              <strong id="score-target">100</strong>
-            </div>
-            <div class="stat-row">
-              <span>Adjacency points</span>
-              <strong id="adjacency-score">0</strong>
             </div>
           </section>
 
