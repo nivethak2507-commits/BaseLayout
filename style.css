@@ -1669,6 +1669,19 @@ button {
   font-weight: 500;
 }
 
+.score-row strong {
+  color: #d7f294;
+  font-size: 12px;
+}
+
+.bonus-row strong {
+  color: #efc575;
+}
+
+.target-row strong {
+  color: #b6d27c;
+}
+
 .stat-unit {
   color: #758278;
   font-weight: 400;

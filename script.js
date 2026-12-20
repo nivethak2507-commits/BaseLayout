@@ -150,11 +150,15 @@ const RESOURCE_LABELS = Object.freeze({
   rations: "Rations",
 });
 
+const BUILDING_PLACEMENT_POINTS = 10;
+
 const LEVELS = Object.freeze({
   "training-base": Object.freeze({
     name: "Training Base",
     description: "Practice building placement and adjacency with a generous, calm starting setup.",
     difficulty: "Beginner",
+    targetScore: 100,
+    objectiveReward: 25,
     startingResources: Object.freeze({ timber: 150, stone: 100, rations: 90 }),
     startingBuildings: Object.freeze([
       { type: "command", column: 8, row: 5 },
@@ -164,6 +168,8 @@ const LEVELS = Object.freeze({
     name: "Advanced Strategy",
     description: "Complete your objectives in three minutes while navigating rocky terrain and patrol routes.",
     difficulty: "Advanced",
+    targetScore: 140,
+    objectiveReward: 25,
     timeLimitSeconds: 180,
     startingResources: Object.freeze({ timber: 110, stone: 80, rations: 40 }),
     startingBuildings: Object.freeze([
@@ -263,7 +269,9 @@ class GameState {
     this.selectedCell = null;
     this.hoveredCell = null;
     this.previewCell = null;
-    this.score = 0;
+    this.buildingPoints = 0;
+    this.objectivePoints = 0;
+    this.rewardedObjectiveIds = new Set();
     this.adjacencyScore = 0;
     this.levelCompleted = false;
     this.timeExpired = false;
@@ -306,6 +314,14 @@ class GameState {
       }
       this.occupyBlocker(blocker, currentCell);
     }
+  }
+
+  get bonusPoints() {
+    return this.adjacencyScore + this.objectivePoints;
+  }
+
+  get score() {
+    return this.buildingPoints + this.bonusPoints;
   }
 
   update(deltaTime) {
@@ -646,10 +662,17 @@ class GameState {
     };
     this.buildings.push(building);
     this.occupyBuilding(building);
+    this.buildingPoints += BUILDING_PLACEMENT_POINTS;
     this.adjacencyScore += adjacency.score;
-    this.score += adjacency.score;
     const alreadyComplete = this.levelCompleted;
     const objectives = this.getLevelObjectives();
+    const newlyCompletedObjectives = objectives.filter((objective) =>
+      objective.complete && !this.rewardedObjectiveIds.has(objective.id));
+    for (const objective of newlyCompletedObjectives) {
+      this.rewardedObjectiveIds.add(objective.id);
+    }
+    const objectivePoints = newlyCompletedObjectives.length * this.level.objectiveReward;
+    this.objectivePoints += objectivePoints;
     this.levelCompleted = objectives.length > 0
       && objectives.every((objective) => objective.complete);
 
@@ -658,6 +681,9 @@ class GameState {
       message: `${definition.label} placed at C${String(cell.column + 1).padStart(2, "0")} · R${String(cell.row + 1).padStart(2, "0")}.`,
       adjacencyScore: adjacency.score,
       adjacencyBonuses: adjacency.bonuses,
+      placementPoints: BUILDING_PLACEMENT_POINTS,
+      objectivePoints,
+      completedObjectives: newlyCompletedObjectives.map((objective) => objective.label),
       levelCompleted: this.levelCompleted && !alreadyComplete,
     };
   }
@@ -1437,13 +1463,20 @@ class BoardInput {
     let message = result.placed
       ? result.message
       : `Placement failed: ${result.message}`;
-    if (result.placed && result.adjacencyScore > 0) {
-      const neighbors = result.adjacencyBonuses
-        .map(({ building, points }) => `${this.state.getBuildingLabel(building.type)} +${points}`)
-        .join(", ");
-      message += ` Adjacency +${result.adjacencyScore} (${neighbors}). Total score: ${this.state.score}.`;
-    } else if (result.placed) {
-      message += ` No adjacency bonus; score remains ${this.state.score}.`;
+    if (result.placed) {
+      message += ` Placement +${result.placementPoints}.`;
+      if (result.adjacencyScore > 0) {
+        const neighbors = result.adjacencyBonuses
+          .map(({ building, points }) => `${this.state.getBuildingLabel(building.type)} +${points}`)
+          .join(", ");
+        message += ` Adjacency +${result.adjacencyScore} (${neighbors}).`;
+      } else {
+        message += " No adjacency bonus.";
+      }
+      if (result.objectivePoints > 0) {
+        message += ` Objectives +${result.objectivePoints} (${result.completedObjectives.join(", ")}).`;
+      }
+      message += ` Total score: ${this.state.score} / ${this.state.level.targetScore}.`;
     }
     this.statusElement.textContent = message;
     if (result.placed) {
@@ -1769,10 +1802,13 @@ function updateGameHud(state) {
       element.textContent = String(resources[resource]);
     }
   });
-  const { housingCapacity, defense, score } = state.getSettlementStats();
+  const { housingCapacity, defense } = state.getSettlementStats();
   requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
   requireElement("#defense-rating", HTMLElement).textContent = String(defense);
-  requireElement("#adjacency-score", HTMLElement).textContent = String(score);
+  requireElement("#game-score", HTMLElement).textContent = String(state.score);
+  requireElement("#bonus-points", HTMLElement).textContent = String(state.bonusPoints);
+  requireElement("#score-target", HTMLElement).textContent = String(state.level.targetScore);
+  requireElement("#adjacency-score", HTMLElement).textContent = String(state.adjacencyScore);
   requireElement("#buildable-area", HTMLElement).textContent =
     String(state.getAvailableCellCount());
   updateLevelObjectives(state);
