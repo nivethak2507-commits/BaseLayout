@@ -4,9 +4,35 @@ const BOARD_COLUMNS = 18;
 const BOARD_ROWS = 12;
 
 const BUILDING_TYPES = Object.freeze({
-  house: { label: "House", columns: 1, rows: 1 },
-  farm: { label: "Farm", columns: 2, rows: 2 },
-  watchtower: { label: "Watchtower", columns: 1, rows: 1 },
+  house: {
+    label: "House",
+    columns: 1,
+    rows: 1,
+    cost: { timber: 30, stone: 10 },
+    effect: "Housing capacity +2",
+  },
+  farm: {
+    label: "Farm",
+    columns: 2,
+    rows: 2,
+    cost: { timber: 40, stone: 15 },
+    effect: "Produces 2 rations every 20 seconds",
+    rationOutput: 2,
+    productionInterval: 20,
+  },
+  watchtower: {
+    label: "Watchtower",
+    columns: 1,
+    rows: 1,
+    cost: { timber: 25, stone: 30 },
+    effect: "Defense rating +2",
+  },
+});
+
+const RESOURCE_LABELS = Object.freeze({
+  timber: "Timber",
+  stone: "Stone",
+  rations: "Rations",
 });
 
 class GameState {
@@ -14,6 +40,7 @@ class GameState {
     this.columns = BOARD_COLUMNS;
     this.rows = BOARD_ROWS;
     this.elapsedTime = 0;
+    this.farmProductionTime = 0;
     this.showGrid = true;
     this.ambientMotion = true;
     this.activeBuilding = null;
@@ -22,12 +49,25 @@ class GameState {
     this.buildings = [
       { type: "command", column: 8, row: 5, columns: 2, rows: 2 },
     ];
+    this.resources = { timber: 120, stone: 80, rations: 60 };
   }
 
   update(deltaTime) {
-    if (this.ambientMotion) {
-      this.elapsedTime += deltaTime;
+    this.elapsedTime += deltaTime;
+    const farms = this.buildings.filter((building) => building.type === "farm").length;
+    if (farms === 0) {
+      return false;
     }
+
+    this.farmProductionTime += deltaTime;
+    const interval = BUILDING_TYPES.farm.productionInterval;
+    let produced = false;
+    while (this.farmProductionTime >= interval) {
+      this.farmProductionTime -= interval;
+      this.resources.rations += farms * BUILDING_TYPES.farm.rationOutput;
+      produced = true;
+    }
+    return produced;
   }
 
   setSettings({ showGrid, ambientMotion }) {
@@ -44,6 +84,14 @@ class GameState {
   }
 
   canPlaceBuilding(type, column, row) {
+    const definition = BUILDING_TYPES[type];
+    if (!definition || !this.canAffordBuilding(type) || !this.hasAvailableFootprint(type, column, row)) {
+      return false;
+    }
+    return true;
+  }
+
+  hasAvailableFootprint(type, column, row) {
     const definition = BUILDING_TYPES[type];
     if (!definition
       || !Number.isInteger(column)
@@ -65,18 +113,34 @@ class GameState {
     return true;
   }
 
+  canAffordBuilding(type) {
+    const definition = BUILDING_TYPES[type];
+    return Boolean(definition)
+      && Object.entries(definition.cost).every(([resource, amount]) => this.resources[resource] >= amount);
+  }
+
   placeBuilding(type, cell) {
     const definition = BUILDING_TYPES[type];
     if (!definition) {
       return { placed: false, message: "Choose a structure before building." };
     }
-    if (!this.canPlaceBuilding(type, cell.column, cell.row)) {
+    if (!this.hasAvailableFootprint(type, cell.column, cell.row)) {
       return {
         placed: false,
         message: "That footprint is occupied or outside the build area. Choose an open tile.",
       };
     }
+    if (!this.canAffordBuilding(type)) {
+      const missing = Object.entries(definition.cost)
+        .filter(([resource, amount]) => this.resources[resource] < amount)
+        .map(([resource, amount]) => `${amount - this.resources[resource]} ${RESOURCE_LABELS[resource]}`)
+        .join(" and ");
+      return { placed: false, message: `Not enough resources. Need ${missing}.` };
+    }
 
+    for (const [resource, amount] of Object.entries(definition.cost)) {
+      this.resources[resource] -= amount;
+    }
     this.buildings.push({
       type,
       column: cell.column,
@@ -381,12 +445,14 @@ class BoardRenderer {
 }
 
 class BoardInput {
-  constructor(canvas, state, renderer, statusElement, cellReadout) {
+  constructor(canvas, state, renderer, statusElement, cellReadout, buildingInfo, onResourcesChanged) {
     this.canvas = canvas;
     this.state = state;
     this.renderer = renderer;
     this.statusElement = statusElement;
     this.cellReadout = cellReadout;
+    this.buildingInfo = buildingInfo;
+    this.onResourcesChanged = onResourcesChanged;
 
     canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
     canvas.addEventListener("pointerleave", () => this.handlePointerLeave());
@@ -398,10 +464,31 @@ class BoardInput {
     this.state.activeBuilding = BUILDING_TYPES[type] ? type : null;
     this.canvas.focus({ preventScroll: true });
 
+    this.updateBuildingInfo(this.state.activeBuilding);
     this.statusElement.textContent = this.state.activeBuilding
       ? `${BUILDING_TYPES[this.state.activeBuilding].label} selected. Click an empty tile to place it.`
       : "Choose a structure, then select an open tile.";
     this.renderer.render();
+  }
+
+  updateBuildingInfo(type) {
+    const definition = BUILDING_TYPES[type];
+    if (!definition) {
+      this.buildingInfo.name.textContent = "Choose a structure";
+      this.buildingInfo.footprint.textContent = "Footprint —";
+      this.buildingInfo.cost.textContent = "Cost —";
+      this.buildingInfo.effect.textContent = "Select a building to view its properties.";
+      return;
+    }
+
+    const cost = Object.entries(definition.cost)
+      .map(([resource, amount]) => `${amount} ${RESOURCE_LABELS[resource]}`)
+      .join(" · ");
+    this.buildingInfo.name.textContent = definition.label;
+    this.buildingInfo.footprint.textContent =
+      `Footprint ${definition.columns} × ${definition.rows}`;
+    this.buildingInfo.cost.textContent = `Cost ${cost}`;
+    this.buildingInfo.effect.textContent = definition.effect;
   }
 
   handlePointerMove(event) {
@@ -480,6 +567,9 @@ class BoardInput {
   placeSelectedBuilding(cell) {
     const result = this.state.placeBuilding(this.state.activeBuilding, cell);
     this.statusElement.textContent = result.message;
+    if (result.placed) {
+      this.onResourcesChanged(this.state.resources);
+    }
   }
 
   updateCellReadout() {
@@ -491,10 +581,19 @@ class BoardInput {
 }
 
 class Game {
-  constructor(canvas, statusElement, cellReadout) {
+  constructor(canvas, statusElement, cellReadout, buildingInfo, onResourcesChanged) {
     this.state = new GameState();
     this.renderer = new BoardRenderer(canvas, this.state);
-    this.input = new BoardInput(canvas, this.state, this.renderer, statusElement, cellReadout);
+    this.input = new BoardInput(
+      canvas,
+      this.state,
+      this.renderer,
+      statusElement,
+      cellReadout,
+      buildingInfo,
+      onResourcesChanged,
+    );
+    this.onResourcesChanged = onResourcesChanged;
     this.running = false;
     this.frameRequest = 0;
     this.lastFrameTime = null;
@@ -539,7 +638,9 @@ class Game {
   }
 
   update(deltaTime) {
-    this.state.update(deltaTime);
+    if (this.state.update(deltaTime)) {
+      this.onResourcesChanged(this.state.resources);
+    }
   }
 
   render() {
@@ -566,6 +667,15 @@ function requireElement(selector, Constructor) {
     throw new Error(`Required page element is missing: ${selector}`);
   }
   return element;
+}
+
+function updateResourceDisplay(resources) {
+  document.querySelectorAll("[data-resource]").forEach((element) => {
+    const resource = element.getAttribute("data-resource");
+    if (resource && Object.prototype.hasOwnProperty.call(resources, resource)) {
+      element.textContent = String(resources[resource]);
+    }
+  });
 }
 
 function initializeMenu(game) {
@@ -665,5 +775,12 @@ function initializeMenu(game) {
 const canvas = requireElement("#game-canvas", HTMLCanvasElement);
 const boardStatus = requireElement("#board-status", HTMLElement);
 const cellReadout = requireElement("#cell-readout", HTMLElement);
-const game = new Game(canvas, boardStatus, cellReadout);
+const buildingInfo = {
+  name: requireElement("#building-name", HTMLElement),
+  footprint: requireElement("#building-footprint", HTMLElement),
+  cost: requireElement("#building-cost", HTMLElement),
+  effect: requireElement("#building-effect", HTMLElement),
+};
+const game = new Game(canvas, boardStatus, cellReadout, buildingInfo, updateResourceDisplay);
+updateResourceDisplay(game.state.resources);
 initializeMenu(game);

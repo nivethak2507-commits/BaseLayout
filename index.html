@@ -137,6 +137,13 @@
                 <span>Select</span>
               </button>
             </div>
+            <div class="building-info" aria-live="polite">
+              <span class="building-info-label">SELECTED DESIGN</span>
+              <strong id="building-name">Choose a structure</strong>
+              <span id="building-footprint">Footprint —</span>
+              <span id="building-cost">Cost —</span>
+              <span id="building-effect">Select a building to view its properties.</span>
+            </div>
           </section>
           <div class="canvas-frame">
             <canvas
@@ -199,17 +206,17 @@
             <div class="resource-row">
               <span class="resource-icon timber-icon" aria-hidden="true">W</span>
               <span>Timber</span>
-              <strong>120</strong>
+              <strong data-resource="timber">120</strong>
             </div>
             <div class="resource-row">
               <span class="resource-icon stone-icon" aria-hidden="true">S</span>
               <span>Stone</span>
-              <strong>80</strong>
+              <strong data-resource="stone">80</strong>
             </div>
             <div class="resource-row">
               <span class="resource-icon food-icon" aria-hidden="true">F</span>
               <span>Rations</span>
-              <strong>60</strong>
+              <strong data-resource="rations">60</strong>
             </div>
           </section>
 

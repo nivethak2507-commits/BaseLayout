@@ -1116,6 +1116,42 @@ button {
   gap: 7px;
 }
 
+.building-info {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.8fr) minmax(115px, 0.8fr) minmax(150px, 1.4fr);
+  align-items: center;
+  gap: 5px 12px;
+  padding-top: 9px;
+  border-top: 1px solid #2e3b30;
+  color: #a4b09f;
+  font-size: 9px;
+}
+
+.building-info-label {
+  grid-column: 1 / -1;
+  color: #768576;
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+#building-name {
+  color: #e2ebdb;
+  font-size: 10px;
+}
+
+#building-footprint,
+#building-cost {
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+#building-effect {
+  grid-column: 1 / -1;
+  color: #b6ca96;
+  line-height: 1.45;
+}
+
 .build-option {
   min-width: 0;
   min-height: 38px;
@@ -1583,6 +1619,15 @@ body.reduce-motion *::after {
     align-items: flex-start;
     flex-direction: column;
     gap: 5px;
+  }
+
+  .building-info {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  #building-name,
+  #building-effect {
+    grid-column: 1 / -1;
   }
 
   .board-status {
