@@ -1080,6 +1080,54 @@ button {
   background: #263d2b;
 }
 
+.placement-preview {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  max-width: min(310px, calc(100% - 24px));
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid #77964e;
+  border-radius: 6px;
+  background: rgb(24 39 27 / 94%);
+  box-shadow: 0 5px 16px rgb(0 0 0 / 28%);
+  pointer-events: none;
+}
+
+.placement-preview.is-invalid {
+  border-color: #b76555;
+  background: rgb(48 30 27 / 96%);
+}
+
+.preview-kicker {
+  color: #a4b88a;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.placement-preview.is-invalid .preview-kicker {
+  color: #df9a89;
+}
+
+.placement-preview strong {
+  color: #d7f294;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.placement-preview.is-invalid strong {
+  color: #ffad98;
+}
+
+.placement-preview > span:last-child {
+  color: #c1ccbc;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
 .board-toolbar {
   display: grid;
   gap: 11px;

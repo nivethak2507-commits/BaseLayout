@@ -160,6 +160,7 @@ class GameState {
     this.activeBuilding = null;
     this.selectedCell = null;
     this.hoveredCell = null;
+    this.previewCell = null;
     this.score = 0;
     this.adjacencyScore = 0;
     this.buildings = [
@@ -205,34 +206,38 @@ class GameState {
       && row < building.row + building.rows);
   }
 
-  canPlaceBuilding(type, column, row) {
+  getPlacementError(type, column, row) {
     const definition = BUILDING_TYPES[type];
-    if (!definition || !this.canAffordBuilding(type) || !this.hasAvailableFootprint(type, column, row)) {
-      return false;
+    if (!definition) {
+      return "Choose a building from the construction panel first.";
     }
-    return true;
-  }
-
-  hasAvailableFootprint(type, column, row) {
-    const definition = BUILDING_TYPES[type];
-    if (!definition
-      || !Number.isInteger(column)
+    if (!Number.isInteger(column)
       || !Number.isInteger(row)
       || column < 0
       || row < 0
       || column + definition.columns > this.columns
       || row + definition.rows > this.rows) {
-      return false;
+      return `${definition.label} does not fit inside the map at this position.`;
     }
 
     for (let y = row; y < row + definition.rows; y += 1) {
       for (let x = column; x < column + definition.columns; x += 1) {
-        if (this.getBuildingAt(x, y)) {
-          return false;
+        const building = this.getBuildingAt(x, y);
+        if (building) {
+          return `${definition.label} overlaps the ${this.getBuildingLabel(building.type)}. Choose clear cells.`;
         }
       }
     }
-    return true;
+
+    if (!this.canAffordBuilding(type)) {
+      const missing = Object.entries(definition.cost)
+        .filter(([resource, amount]) => this.resources[resource] < amount)
+        .map(([resource, amount]) => `${amount - this.resources[resource]} ${RESOURCE_LABELS[resource]}`)
+        .join(" and ");
+      return `Not enough resources for ${definition.label}. Need ${missing}.`;
+    }
+
+    return null;
   }
 
   getAdjacentBuildings(type, column, row) {
@@ -278,21 +283,9 @@ class GameState {
 
   placeBuilding(type, cell) {
     const definition = BUILDING_TYPES[type];
-    if (!definition) {
-      return { placed: false, message: "Choose a structure before building." };
-    }
-    if (!this.hasAvailableFootprint(type, cell.column, cell.row)) {
-      return {
-        placed: false,
-        message: "That footprint is occupied or outside the build area. Choose an open tile.",
-      };
-    }
-    if (!this.canAffordBuilding(type)) {
-      const missing = Object.entries(definition.cost)
-        .filter(([resource, amount]) => this.resources[resource] < amount)
-        .map(([resource, amount]) => `${amount - this.resources[resource]} ${RESOURCE_LABELS[resource]}`)
-        .join(" and ");
-      return { placed: false, message: `Not enough resources. Need ${missing}.` };
+    const error = this.getPlacementError(type, cell.column, cell.row);
+    if (error) {
+      return { placed: false, message: error };
     }
 
     const adjacency = this.calculateAdjacency(type, cell.column, cell.row);
@@ -480,23 +473,16 @@ class BoardRenderer {
     const { context, state } = this;
     const { tileSize, left, top } = this.getMapBounds();
 
-    if (state.hoveredCell) {
-      const type = state.activeBuilding;
-      const canPlace = !type || state.canPlaceBuilding(
-        type,
-        state.hoveredCell.column,
-        state.hoveredCell.row,
-      );
-      const columns = type ? BUILDING_TYPES[type].columns : 1;
-      const rows = type ? BUILDING_TYPES[type].rows : 1;
+    if (state.activeBuilding && state.previewCell) {
+      this.drawPlacementPreview(state.activeBuilding, state.previewCell);
+    } else if (state.hoveredCell) {
       const x = left + state.hoveredCell.column * tileSize;
       const y = top + state.hoveredCell.row * tileSize;
-
-      context.fillStyle = canPlace ? "rgb(194 229 130 / 20%)" : "rgb(220 119 92 / 22%)";
-      context.fillRect(x, y, tileSize * columns, tileSize * rows);
-      context.strokeStyle = canPlace ? "rgb(218 244 164 / 92%)" : "rgb(243 151 127 / 92%)";
-      context.lineWidth = 2;
-      context.strokeRect(x + 1, y + 1, tileSize * columns - 2, tileSize * rows - 2);
+      context.fillStyle = "rgb(194 229 130 / 16%)";
+      context.fillRect(x, y, tileSize, tileSize);
+      context.strokeStyle = "rgb(218 244 164 / 84%)";
+      context.lineWidth = 1.5;
+      context.strokeRect(x + 1, y + 1, tileSize - 2, tileSize - 2);
     }
 
     if (state.selectedCell) {
@@ -508,6 +494,74 @@ class BoardRenderer {
       context.fillStyle = "#f4e3a7";
       context.fillRect(x + 3, y + 3, Math.max(5, tileSize * 0.13), 2);
     }
+  }
+
+  drawPlacementPreview(type, cell) {
+    const { context, state } = this;
+    const definition = BUILDING_TYPES[type];
+    const { tileSize, left, top } = this.getMapBounds();
+    const error = state.getPlacementError(type, cell.column, cell.row);
+    const valid = error === null;
+    const adjacency = valid
+      ? state.calculateAdjacency(type, cell.column, cell.row)
+      : { score: 0 };
+    const x = left + cell.column * tileSize;
+    const y = top + cell.row * tileSize;
+    const width = definition.columns * tileSize;
+    const height = definition.rows * tileSize;
+
+    context.save();
+    context.beginPath();
+    context.rect(left, top, state.columns * tileSize, state.rows * tileSize);
+    context.clip();
+    context.globalAlpha = valid ? 0.62 : 0.34;
+    this.drawPlacedBuilding({
+      type,
+      column: cell.column,
+      row: cell.row,
+      columns: definition.columns,
+      rows: definition.rows,
+    });
+    context.globalAlpha = 1;
+    context.fillStyle = valid ? "rgb(194 229 130 / 18%)" : "rgb(238 93 76 / 30%)";
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = valid ? "#d4f49a" : "#ff8c76";
+    context.lineWidth = 2;
+    context.strokeRect(x + 1, y + 1, width - 2, height - 2);
+
+    if (!valid) {
+      context.beginPath();
+      context.moveTo(x + 5, y + 5);
+      context.lineTo(x + width - 5, y + height - 5);
+      context.moveTo(x + width - 5, y + 5);
+      context.lineTo(x + 5, y + height - 5);
+      context.strokeStyle = "rgb(255 140 118 / 86%)";
+      context.stroke();
+    }
+    context.restore();
+
+    const label = valid ? `VALID · ADJ +${adjacency.score}` : "INVALID";
+    context.save();
+    context.font = "500 9px 'DM Mono', Consolas, monospace";
+    const badgeWidth = context.measureText(label).width + 14;
+    const badgeHeight = 20;
+    const mapRight = left + state.columns * tileSize;
+    const mapBottom = top + state.rows * tileSize;
+    const badgeX = Math.max(left, Math.min(x, mapRight - badgeWidth));
+    const candidateY = y - badgeHeight - 5;
+    const badgeY = candidateY >= top
+      ? candidateY
+      : Math.min(y + height + 5, mapBottom - badgeHeight);
+
+    context.fillStyle = valid ? "rgb(24 39 22 / 94%)" : "rgb(57 27 23 / 95%)";
+    context.fillRect(badgeX, badgeY, badgeWidth, badgeHeight);
+    context.strokeStyle = valid ? "#a9cf72" : "#e47e6d";
+    context.lineWidth = 1;
+    context.strokeRect(badgeX + 0.5, badgeY + 0.5, badgeWidth - 1, badgeHeight - 1);
+    context.fillStyle = valid ? "#d8f3a5" : "#ffac98";
+    context.textBaseline = "middle";
+    context.fillText(label, badgeX + 7, badgeY + badgeHeight / 2);
+    context.restore();
   }
 
   drawBuildings() {
@@ -741,13 +795,23 @@ class BoardRenderer {
 }
 
 class BoardInput {
-  constructor(canvas, state, renderer, statusElement, cellReadout, buildingInfo, onStateChanged) {
+  constructor(
+    canvas,
+    state,
+    renderer,
+    statusElement,
+    cellReadout,
+    buildingInfo,
+    placementPreview,
+    onStateChanged,
+  ) {
     this.canvas = canvas;
     this.state = state;
     this.renderer = renderer;
     this.statusElement = statusElement;
     this.cellReadout = cellReadout;
     this.buildingInfo = buildingInfo;
+    this.placementPreview = placementPreview;
     this.onStateChanged = onStateChanged;
 
     canvas.addEventListener("pointermove", (event) => this.handlePointerMove(event));
@@ -758,15 +822,49 @@ class BoardInput {
 
   setActiveBuilding(type) {
     this.state.activeBuilding = BUILDING_TYPES[type] ? type : null;
+    this.updatePlacementPreview(this.state.hoveredCell || this.state.selectedCell);
     if (this.state.activeBuilding) {
       this.canvas.focus({ preventScroll: true });
     }
 
     this.updateBuildingInfo(this.state.activeBuilding);
     this.statusElement.textContent = this.state.activeBuilding
-      ? `${BUILDING_TYPES[this.state.activeBuilding].label} selected. Click an empty tile to place it.`
+      ? `${BUILDING_TYPES[this.state.activeBuilding].label} selected. Hover the grid to preview; click to place.`
       : "Choose a structure, then select an open tile.";
     this.renderer.render();
+  }
+
+  updatePlacementPreview(cell) {
+    const type = this.state.activeBuilding;
+    if (!type || !cell) {
+      this.state.previewCell = null;
+      this.placementPreview.container.hidden = true;
+      this.placementPreview.container.classList.remove("is-valid", "is-invalid");
+      return;
+    }
+
+    this.state.previewCell = cell;
+    const definition = BUILDING_TYPES[type];
+    const error = this.state.getPlacementError(type, cell.column, cell.row);
+    this.placementPreview.container.hidden = false;
+    this.placementPreview.container.classList.toggle("is-valid", error === null);
+    this.placementPreview.container.classList.toggle("is-invalid", error !== null);
+    this.placementPreview.state.textContent = error === null
+      ? `${definition.label} · VALID`
+      : `${definition.label} · INVALID`;
+
+    if (error !== null) {
+      this.placementPreview.detail.textContent = error;
+      return;
+    }
+
+    const adjacency = this.state.calculateAdjacency(type, cell.column, cell.row);
+    const neighbors = adjacency.bonuses
+      .map(({ building, points }) => `${this.state.getBuildingLabel(building.type)} +${points}`)
+      .join(", ");
+    this.placementPreview.detail.textContent = adjacency.score > 0
+      ? `Projected adjacency +${adjacency.score} · ${neighbors}`
+      : "No adjacency bonus at this position.";
   }
 
   updateBuildingInfo(type) {
@@ -811,6 +909,7 @@ class BoardInput {
     }
 
     this.state.hoveredCell = cell;
+    this.updatePlacementPreview(cell);
     this.canvas.style.cursor = cell ? "crosshair" : "default";
     this.updateCellReadout();
     this.renderer.render();
@@ -818,6 +917,7 @@ class BoardInput {
 
   handlePointerLeave() {
     this.state.hoveredCell = null;
+    this.updatePlacementPreview(null);
     this.updateCellReadout();
     this.renderer.render();
   }
@@ -826,20 +926,24 @@ class BoardInput {
     const cell = this.renderer.getCellAt(event.clientX, event.clientY);
     if (!cell) {
       this.state.selectedCell = null;
+      this.updatePlacementPreview(null);
       this.updateCellReadout();
-      this.statusElement.textContent = "Select a tile inside the settlement grid.";
+      this.statusElement.textContent = this.state.activeBuilding
+        ? `Placement cancelled: click inside the grid to place ${BUILDING_TYPES[this.state.activeBuilding].label}.`
+        : "Select a tile inside the settlement grid.";
       this.renderer.render();
       return;
     }
 
     this.state.selectedCell = cell;
+    this.updatePlacementPreview(cell);
     if (this.state.activeBuilding) {
       this.placeSelectedBuilding(cell);
     } else {
       const building = this.state.getBuildingAt(cell.column, cell.row);
       this.statusElement.textContent = building
-        ? `${this.state.getBuildingLabel(building.type)} occupies this tile. Choose a structure to build elsewhere.`
-        : "Tile selected. Choose a structure, then select an open tile to place it.";
+        ? `Selection only: ${this.state.getBuildingLabel(building.type)} occupies C${String(cell.column + 1).padStart(2, "0")} R${String(cell.row + 1).padStart(2, "0")}. Choose a structure and clear tile.`
+        : `C${String(cell.column + 1).padStart(2, "0")} R${String(cell.row + 1).padStart(2, "0")} selected. Choose a structure to preview its placement.`;
     }
     this.updateCellReadout();
     this.renderer.render();
@@ -864,6 +968,7 @@ class BoardInput {
         column: Math.max(0, Math.min(this.state.columns - 1, current.column + direction[0])),
         row: Math.max(0, Math.min(this.state.rows - 1, current.row + direction[1])),
       };
+      this.updatePlacementPreview(this.state.selectedCell);
       this.updateCellReadout();
       this.renderer.render();
     } else if (event.key === "Enter"
@@ -877,16 +982,23 @@ class BoardInput {
   }
 
   placeSelectedBuilding(cell) {
-    const result = this.state.placeBuilding(this.state.activeBuilding, cell);
-    let message = result.message;
+    const type = this.state.activeBuilding;
+    const result = this.state.placeBuilding(type, cell);
+    let message = result.placed
+      ? result.message
+      : `Placement failed: ${result.message}`;
     if (result.placed && result.adjacencyScore > 0) {
       const neighbors = result.adjacencyBonuses
         .map(({ building, points }) => `${this.state.getBuildingLabel(building.type)} +${points}`)
         .join(", ");
-      message += ` Adjacency bonus +${result.adjacencyScore} (${neighbors}).`;
+      message += ` Adjacency +${result.adjacencyScore} (${neighbors}). Total score: ${this.state.score}.`;
+    } else if (result.placed) {
+      message += ` No adjacency bonus; score remains ${this.state.score}.`;
     }
     this.statusElement.textContent = message;
     if (result.placed) {
+      this.state.hoveredCell = null;
+      this.updatePlacementPreview(null);
       this.onStateChanged(this.state);
     }
   }
@@ -900,7 +1012,7 @@ class BoardInput {
 }
 
 class Game {
-  constructor(canvas, statusElement, cellReadout, buildingInfo, onStateChanged) {
+  constructor(canvas, statusElement, cellReadout, buildingInfo, placementPreview, onStateChanged) {
     this.state = new GameState();
     this.renderer = new BoardRenderer(canvas, this.state);
     this.input = new BoardInput(
@@ -910,6 +1022,7 @@ class Game {
       statusElement,
       cellReadout,
       buildingInfo,
+      placementPreview,
       onStateChanged,
     );
     this.onStateChanged = onStateChanged;
@@ -1186,6 +1299,11 @@ function initializeMenu(game) {
 const canvas = requireElement("#game-canvas", HTMLCanvasElement);
 const boardStatus = requireElement("#board-status", HTMLElement);
 const cellReadout = requireElement("#cell-readout", HTMLElement);
+const placementPreview = {
+  container: requireElement("#placement-preview", HTMLElement),
+  state: requireElement("#placement-preview-state", HTMLElement),
+  detail: requireElement("#placement-preview-detail", HTMLElement),
+};
 const buildingInfo = {
   name: requireElement("#building-name", HTMLElement),
   description: requireElement("#building-description", HTMLElement),
@@ -1194,6 +1312,13 @@ const buildingInfo = {
   effect: requireElement("#building-effect", HTMLElement),
   adjacency: requireElement("#building-adjacency", HTMLElement),
 };
-const game = new Game(canvas, boardStatus, cellReadout, buildingInfo, updateGameHud);
+const game = new Game(
+  canvas,
+  boardStatus,
+  cellReadout,
+  buildingInfo,
+  placementPreview,
+  updateGameHud,
+);
 updateGameHud(game.state);
 initializeMenu(game);
