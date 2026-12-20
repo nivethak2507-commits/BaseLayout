@@ -163,6 +163,14 @@ const GAME_STATUS = Object.freeze({
   GAME_OVER: "game-over",
 });
 
+const GAME_STATUS_LABELS = Object.freeze({
+  [GAME_STATUS.PLAYING]: "Playing",
+  [GAME_STATUS.PAUSED]: "Paused",
+  [GAME_STATUS.LEVEL_COMPLETED]: "Level completed",
+  [GAME_STATUS.GAME_WON]: "Game won",
+  [GAME_STATUS.GAME_OVER]: "Game over",
+});
+
 const LEVELS = Object.freeze({
   "training-base": Object.freeze({
     name: "Training Base",
@@ -2147,17 +2155,10 @@ function updateGameHud(state) {
   const resumeButton = requireElement("#game-resume-button", HTMLButtonElement);
   const restartButton = requireElement("#game-restart-button", HTMLButtonElement);
   const scoreProgress = Math.min(state.score, scoreTarget);
-  const statusLabels = {
-    [GAME_STATUS.PLAYING]: "Playing",
-    [GAME_STATUS.PAUSED]: "Paused",
-    [GAME_STATUS.LEVEL_COMPLETED]: "Level completed",
-    [GAME_STATUS.GAME_WON]: "Game won",
-    [GAME_STATUS.GAME_OVER]: "Game over",
-  };
   const canPause = state.status === GAME_STATUS.PLAYING
     || state.status === GAME_STATUS.PAUSED;
   gameStatusDisplay.dataset.state = state.status;
-  gameStatusLabel.textContent = statusLabels[state.status];
+  gameStatusLabel.textContent = GAME_STATUS_LABELS[state.status];
   pauseButton.hidden = state.status !== GAME_STATUS.PLAYING;
   resumeButton.hidden = state.status !== GAME_STATUS.PAUSED;
   pauseButton.disabled = state.status !== GAME_STATUS.PLAYING;
@@ -2255,22 +2256,31 @@ function updateLevelObjectives(state) {
   completionMessage.textContent = isTraining
     ? "All training objectives complete. Your base is ready to grow."
     : "All advanced objectives complete. The frontier is secured.";
-  objectiveList.replaceChildren();
-  objectives.forEach((objective) => {
-    const item = document.createElement("li");
-    item.className = objective.complete ? "objective-item complete" : "objective-item";
-    item.dataset.objective = objective.id;
+  const objectivesChanged = objectiveList.children.length !== objectives.length
+    || objectives.some((objective, index) => {
+      const item = objectiveList.children[index];
+      return !item
+        || item.dataset.objective !== objective.id
+        || item.classList.contains("complete") !== objective.complete;
+    });
+  if (objectivesChanged) {
+    objectiveList.replaceChildren();
+    objectives.forEach((objective) => {
+      const item = document.createElement("li");
+      item.className = objective.complete ? "objective-item complete" : "objective-item";
+      item.dataset.objective = objective.id;
 
-    const marker = document.createElement("span");
-    marker.className = "objective-marker";
-    marker.setAttribute("aria-hidden", "true");
-    marker.textContent = objective.complete ? "✓" : "";
+      const marker = document.createElement("span");
+      marker.className = "objective-marker";
+      marker.setAttribute("aria-hidden", "true");
+      marker.textContent = objective.complete ? "✓" : "";
 
-    const label = document.createElement("span");
-    label.textContent = objective.label;
-    item.append(marker, label);
-    objectiveList.append(item);
-  });
+      const label = document.createElement("span");
+      label.textContent = objective.label;
+      item.append(marker, label);
+      objectiveList.append(item);
+    });
+  }
 }
 
 function renderBuildingOptions(category, container) {

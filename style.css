@@ -231,6 +231,11 @@ button {
 .dialog-primary:focus-visible,
 .level-option:focus-visible,
 .dialog-close:focus-visible,
+.category-tab:focus-visible,
+.build-option:focus-visible,
+.tutorial-button:focus-visible,
+.tutorial-skip:focus-visible,
+.completion-menu:focus-visible,
 .return-button:focus-visible {
   outline: 2px solid #e2f5ae;
   outline-offset: 3px;
