@@ -109,8 +109,9 @@
             <div>
               <p class="eyebrow">YOUR FRONTIER</p>
               <h1 id="world-title">The Greenfields</h1>
+              <p id="world-description" class="world-description"></p>
             </div>
-            <span class="map-coordinate">SECTOR 01 · 04</span>
+            <span id="world-difficulty" class="map-coordinate">DIFFICULTY · BEGINNER</span>
           </div>
           <section class="board-toolbar" aria-label="Building tools">
             <div class="board-toolbar-heading">
@@ -242,26 +243,47 @@
           <button class="dialog-close" aria-label="Close level selection">×</button>
         </form>
         <p class="eyebrow">CHOOSE YOUR FRONTIER</p>
-        <h2 id="levels-title">Select a sector</h2>
-        <p class="dialog-intro">Each land has its own challenges. Your journey starts here.</p>
+        <h2 id="levels-title">Choose your challenge</h2>
+        <p class="dialog-intro">Every level has its own starting conditions. Pick a frontier to begin.</p>
         <div class="level-list">
-          <button class="level-option selected" type="button" data-level="The Greenfields">
+          <button
+            class="level-option selected"
+            type="button"
+            data-level="training-base"
+            aria-pressed="true"
+          >
             <span class="level-number">01</span>
-            <span class="level-details"><strong>The Greenfields</strong><small>Fertile land · Ideal for new settlers</small></span>
+            <span class="level-details">
+              <strong>Training Base</strong>
+              <small>Build a steady settlement with generous supplies and room to learn.</small>
+              <span class="level-difficulty">
+                <span class="difficulty-label">Difficulty</span>
+                <strong>Beginner</strong>
+                <span class="difficulty-pips" aria-hidden="true"><i class="active"></i><i></i><i></i></span>
+              </span>
+            </span>
+            <span class="level-state">SELECTED</span>
+          </button>
+          <button
+            class="level-option"
+            type="button"
+            data-level="advanced-strategy"
+            aria-pressed="false"
+          >
+            <span class="level-number">02</span>
+            <span class="level-details">
+              <strong>Advanced Strategy</strong>
+              <small>Stretch a lean stockpile, defend your outpost, and plan each build.</small>
+              <span class="level-difficulty">
+                <span class="difficulty-label">Difficulty</span>
+                <strong>Advanced</strong>
+                <span class="difficulty-pips" aria-hidden="true"><i class="active"></i><i class="active"></i><i class="active"></i></span>
+              </span>
+            </span>
             <span class="level-state">AVAILABLE</span>
           </button>
-          <button class="level-option locked" type="button" aria-disabled="true">
-            <span class="level-number">02</span>
-            <span class="level-details"><strong>The Ashen Ridge</strong><small>Harsh highlands · Coming soon</small></span>
-            <span class="level-state">LOCKED</span>
-          </button>
-          <button class="level-option locked" type="button" aria-disabled="true">
-            <span class="level-number">03</span>
-            <span class="level-details"><strong>Stillwater Basin</strong><small>Floodplains · Coming soon</small></span>
-            <span class="level-state">LOCKED</span>
-          </button>
         </div>
-        <button class="dialog-primary" type="button" data-action="start-selected">Begin expedition <span>↗</span></button>
+        <button class="dialog-primary" type="button" data-action="start-selected">Start selected level <span>↗</span></button>
       </dialog>
 
       <dialog class="menu-dialog compact-dialog" id="instructions-dialog" aria-labelledby="instructions-title">

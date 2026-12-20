@@ -803,11 +803,11 @@ button {
 
 .level-option {
   width: 100%;
-  min-height: 67px;
+  min-height: 91px;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid #334135;
   border-radius: 8px;
   background: rgb(27 39 29 / 74%);
@@ -826,6 +826,12 @@ button {
   opacity: 0.53;
 }
 
+.level-option.selected .level-number {
+  border-color: #708a50;
+  background: #2d402b;
+  color: #d7f294;
+}
+
 .level-number {
   display: grid;
   width: 34px;
@@ -841,7 +847,9 @@ button {
 
 .level-details {
   display: grid;
-  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
 }
 
 .level-details strong,
@@ -855,14 +863,55 @@ button {
 .setting-row small {
   color: #88968a;
   font-size: 9px;
+  line-height: 1.4;
+}
+
+.level-difficulty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.difficulty-label {
+  color: #829084;
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.level-difficulty strong {
+  color: #c8de9c;
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.difficulty-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.difficulty-pips i {
+  width: 11px;
+  height: 3px;
+  border-radius: 2px;
+  background: #3a473b;
+}
+
+.difficulty-pips i.active {
+  background: #a9cb72;
 }
 
 .level-state {
   margin-left: auto;
+  align-self: flex-start;
+  padding-top: 5px;
   color: #b6d27c;
   font-family: var(--mono);
   font-size: 7px;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .locked .level-state {
@@ -1053,6 +1102,14 @@ button {
   font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.035em;
+}
+
+.world-description {
+  max-width: 520px;
+  margin: 5px 0 0;
+  color: #9ba89c;
+  font-size: 10px;
+  line-height: 1.45;
 }
 
 .game-layout h2 {

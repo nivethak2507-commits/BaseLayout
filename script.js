@@ -150,23 +150,72 @@ const RESOURCE_LABELS = Object.freeze({
   rations: "Rations",
 });
 
+const LEVELS = Object.freeze({
+  "training-base": Object.freeze({
+    name: "Training Base",
+    description: "Build a steady settlement with generous supplies and room to learn.",
+    difficulty: "Beginner",
+    startingResources: Object.freeze({ timber: 150, stone: 100, rations: 90 }),
+    startingBuildings: Object.freeze([
+      { type: "command", column: 8, row: 5 },
+    ]),
+  }),
+  "advanced-strategy": Object.freeze({
+    name: "Advanced Strategy",
+    description: "Stretch a lean stockpile, defend your outpost, and plan each build.",
+    difficulty: "Advanced",
+    startingResources: Object.freeze({ timber: 85, stone: 55, rations: 40 }),
+    startingBuildings: Object.freeze([
+      { type: "command", column: 8, row: 5 },
+      { type: "farm", column: 3, row: 8 },
+      { type: "watchtower", column: 13, row: 4 },
+    ]),
+  }),
+});
+
 class GameState {
   constructor() {
+    this.showGrid = true;
+    this.ambientMotion = true;
+    this.loadLevel("training-base");
+  }
+
+  loadLevel(levelId) {
+    const level = LEVELS[levelId];
+    if (!level) {
+      throw new Error(`Unknown level: ${levelId}`);
+    }
+
+    this.levelId = levelId;
+    this.level = level;
     this.columns = BOARD_COLUMNS;
     this.rows = BOARD_ROWS;
     this.elapsedTime = 0;
-    this.showGrid = true;
-    this.ambientMotion = true;
     this.activeBuilding = null;
     this.selectedCell = null;
     this.hoveredCell = null;
     this.previewCell = null;
     this.score = 0;
     this.adjacencyScore = 0;
-    this.buildings = [
-      { type: "command", category: "command", column: 8, row: 5, columns: 2, rows: 2 },
-    ];
-    this.resources = { timber: 120, stone: 80, rations: 60 };
+    this.buildings = level.startingBuildings.map(({ type, column, row }) => {
+      const definition = type === "command"
+        ? { category: "command", columns: 2, rows: 2 }
+        : BUILDING_TYPES[type];
+      if (!definition) {
+        throw new Error(`Unknown starting building for ${level.name}: ${type}`);
+      }
+
+      return {
+        type,
+        category: definition.category,
+        column,
+        row,
+        columns: definition.columns,
+        rows: definition.rows,
+        productionElapsed: 0,
+      };
+    });
+    this.resources = { ...level.startingResources };
   }
 
   update(deltaTime) {
@@ -1088,6 +1137,14 @@ class Game {
     this.render();
   }
 
+  loadLevel(levelId) {
+    this.stop();
+    this.state.loadLevel(levelId);
+    this.input.setActiveBuilding(null);
+    this.onStateChanged(this.state);
+    return this.state.level;
+  }
+
   setActiveBuilding(type) {
     this.input.setActiveBuilding(type);
   }
@@ -1178,13 +1235,15 @@ function initializeMenu(game) {
   const menuScreen = requireElement("#main-menu", HTMLElement);
   const gameScreen = requireElement("#game-screen", HTMLElement);
   const worldTitle = requireElement("#world-title", HTMLElement);
+  const worldDescription = requireElement("#world-description", HTMLElement);
+  const worldDifficulty = requireElement("#world-difficulty", HTMLElement);
   const levelsDialog = requireElement("#levels-dialog", HTMLDialogElement);
   const instructionsDialog = requireElement("#instructions-dialog", HTMLDialogElement);
   const settingsDialog = requireElement("#settings-dialog", HTMLDialogElement);
   const gridSetting = requireElement("#grid-setting", HTMLInputElement);
   const motionSetting = requireElement("#motion-setting", HTMLInputElement);
   const buildOptions = requireElement("#build-options", HTMLElement);
-  let selectedLevel = "The Greenfields";
+  let selectedLevel = "training-base";
   let selectedCategory = "residential";
 
   renderBuildingOptions(selectedCategory, buildOptions);
@@ -1227,7 +1286,13 @@ function initializeMenu(game) {
   });
 
   function showGame() {
-    worldTitle.textContent = selectedLevel;
+    const level = game.loadLevel(selectedLevel);
+    worldTitle.textContent = level.name;
+    worldDescription.textContent = level.description;
+    worldDifficulty.textContent = `DIFFICULTY · ${level.difficulty.toUpperCase()}`;
+    buildOptions.querySelectorAll(".build-option").forEach((option) => {
+      option.setAttribute("aria-pressed", "false");
+    });
     menuScreen.hidden = true;
     gameScreen.hidden = false;
     game.resize();
@@ -1272,12 +1337,22 @@ function initializeMenu(game) {
     }
   });
 
-  document.querySelectorAll(".level-option:not(.locked)").forEach((option) => {
+  document.querySelectorAll(".level-option[data-level]").forEach((option) => {
     option.addEventListener("click", () => {
-      selectedLevel =
-        option.querySelector(".level-details strong")?.textContent ?? "The Greenfields";
+      const levelId = option.getAttribute("data-level");
+      if (!levelId || !Object.prototype.hasOwnProperty.call(LEVELS, levelId)) {
+        return;
+      }
+
+      selectedLevel = levelId;
       document.querySelectorAll(".level-option").forEach((level) => {
-        level.classList.toggle("selected", level === option);
+        const selected = level === option;
+        level.classList.toggle("selected", selected);
+        level.setAttribute("aria-pressed", String(selected));
+        const state = level.querySelector(".level-state");
+        if (state) {
+          state.textContent = selected ? "SELECTED" : "AVAILABLE";
+        }
       });
     });
   });
