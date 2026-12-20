@@ -155,6 +155,14 @@ const RESOURCE_LABELS = Object.freeze({
 
 const BUILDING_PLACEMENT_POINTS = 10;
 
+const GAME_STATUS = Object.freeze({
+  PLAYING: "playing",
+  PAUSED: "paused",
+  LEVEL_COMPLETED: "level-completed",
+  GAME_WON: "game-won",
+  GAME_OVER: "game-over",
+});
+
 const LEVELS = Object.freeze({
   "training-base": Object.freeze({
     name: "Training Base",
@@ -240,6 +248,7 @@ class GameState {
       throw new Error(`Unknown level: ${levelId}`);
     }
 
+    this.status = GAME_STATUS.PLAYING;
     this.levelId = levelId;
     this.level = level;
     this.columns = BOARD_COLUMNS;
@@ -349,6 +358,10 @@ class GameState {
   }
 
   update(deltaTime) {
+    if (this.status !== GAME_STATUS.PLAYING) {
+      return false;
+    }
+
     this.elapsedTime += deltaTime;
     for (let index = this.visualEffects.length - 1; index >= 0; index -= 1) {
       if (this.elapsedTime - this.visualEffects[index].startedAt
@@ -367,6 +380,9 @@ class GameState {
         this.timeExpired = true;
         timerChanged = true;
       }
+    }
+    if (this.timeExpired) {
+      return true;
     }
 
     for (const building of this.buildings) {
@@ -667,8 +683,14 @@ class GameState {
   }
 
   placeBuilding(type, cell) {
-    if (this.timeExpired) {
+    if (this.status === GAME_STATUS.PAUSED) {
+      return { placed: false, message: "The game is paused. Resume to continue building." };
+    }
+    if (this.status === GAME_STATUS.GAME_OVER || this.timeExpired) {
       return { placed: false, message: "Time has expired. Retry the level to place buildings." };
+    }
+    if (this.status !== GAME_STATUS.PLAYING) {
+      return { placed: false, message: "This level is complete. Restart to place more buildings." };
     }
 
     const definition = BUILDING_TYPES[type];
@@ -1533,6 +1555,12 @@ class BoardInput {
 
   setActiveBuilding(type) {
     this.state.activeBuilding = BUILDING_TYPES[type] ? type : null;
+    document.querySelectorAll(".build-option").forEach((option) => {
+      option.setAttribute(
+        "aria-pressed",
+        String(option.getAttribute("data-building") === this.state.activeBuilding),
+      );
+    });
     this.updatePlacementPreview(this.state.hoveredCell || this.state.selectedCell);
     if (this.state.activeBuilding) {
       this.canvas.focus({ preventScroll: true });
@@ -1890,8 +1918,11 @@ class Game {
       event.preventDefault();
     });
     completionElements.continueButton.addEventListener("click", () => {
-      completionElements.dialog.close();
-      this.start();
+      if (this.state.status === GAME_STATUS.GAME_WON) {
+        this.restart();
+      } else {
+        this.continueLevel();
+      }
     });
     this.renderer = new BoardRenderer(canvas, this.state);
     this.input = new BoardInput(
@@ -1921,7 +1952,7 @@ class Game {
   }
 
   start() {
-    if (this.running) {
+    if (this.running || this.state.status !== GAME_STATUS.PLAYING) {
       return;
     }
     this.running = true;
@@ -1934,6 +1965,50 @@ class Game {
     this.lastFrameTime = null;
     cancelAnimationFrame(this.frameRequest);
     this.frameRequest = 0;
+  }
+
+  pause() {
+    if (this.state.status !== GAME_STATUS.PLAYING) {
+      return;
+    }
+
+    this.state.status = GAME_STATUS.PAUSED;
+    this.stop();
+    this.input.statusElement.textContent = "Game paused. Timer and patrols are stopped.";
+    this.onStateChanged(this.state);
+    this.render();
+  }
+
+  resume() {
+    if (this.state.status !== GAME_STATUS.PAUSED) {
+      return;
+    }
+
+    this.state.status = GAME_STATUS.PLAYING;
+    this.input.statusElement.textContent = "Game resumed.";
+    this.onStateChanged(this.state);
+    this.start();
+  }
+
+  restart() {
+    const levelId = this.state.levelId;
+    if (this.completionElements.dialog.open) {
+      this.completionElements.dialog.close();
+    }
+    this.loadLevel(levelId);
+    this.start();
+  }
+
+  continueLevel() {
+    if (this.state.status !== GAME_STATUS.LEVEL_COMPLETED) {
+      return;
+    }
+
+    this.state.status = GAME_STATUS.PLAYING;
+    this.completionElements.dialog.close();
+    this.input.statusElement.textContent = "Objectives complete. You can continue building.";
+    this.onStateChanged(this.state);
+    this.start();
   }
 
   scheduleFrame() {
@@ -1958,18 +2033,32 @@ class Game {
   }
 
   update(deltaTime) {
-    if (this.state.update(deltaTime)) {
+    const stateChanged = this.state.update(deltaTime);
+    if (this.state.timeExpired) {
+      this.finishLevel(false);
+      return;
+    }
+    if (stateChanged) {
       this.onStateChanged(this.state);
       this.input.updatePlacementPreview(this.state.previewCell);
-    }
-    if (this.state.timeExpired && this.running) {
-      this.finishLevel(false);
     }
   }
 
   finishLevel(completed) {
-    this.stop();
     const state = this.state;
+    if (state.status !== GAME_STATUS.PLAYING) {
+      return;
+    }
+
+    const gameWon = completed && state.levelId === "advanced-strategy";
+    state.status = !completed
+      ? GAME_STATUS.GAME_OVER
+      : gameWon
+        ? GAME_STATUS.GAME_WON
+        : GAME_STATUS.LEVEL_COMPLETED;
+    this.stop();
+    this.onStateChanged(state);
+
     const elements = this.completionElements;
     const objectiveCount = state.getLevelObjectives().length;
     const completedCount = state.getLevelObjectives()
@@ -1978,17 +2067,27 @@ class Game {
     const levelNumber = String(state.level.levelNumber).padStart(2, "0");
 
     elements.dialog.classList.toggle("timed-out", !completed);
+    elements.dialog.classList.toggle("game-won", gameWon);
     elements.emblem.textContent = completed ? "✓" : "!";
-    elements.levelLabel.textContent = completed
-      ? `LEVEL ${levelNumber} · ${state.level.name.toUpperCase()}`
-      : "TIME EXPIRED";
-    elements.title.textContent = completed ? `${state.level.name} complete!` : "The frontier was lost";
-    elements.description.textContent = completed
-      ? "You completed every building and adjacency objective. Your settlement is ready to grow."
-      : "The patrol window closed before every objective was complete. Review your layout and try again.";
+    elements.levelLabel.textContent = gameWon
+      ? "CAMPAIGN COMPLETE"
+      : completed
+        ? `LEVEL ${levelNumber} · ${state.level.name.toUpperCase()}`
+        : "GAME OVER · TIME EXPIRED";
+    elements.title.textContent = gameWon
+      ? "The frontier is secured!"
+      : completed
+        ? `${state.level.name} complete!`
+        : "The frontier was lost";
+    elements.description.textContent = gameWon
+      ? "You completed every objective and secured the final frontier. The campaign is won."
+      : completed
+        ? "You completed every building and adjacency objective. Your settlement is ready to grow."
+        : "The patrol window closed before every objective was complete. Review your layout and try again.";
     elements.objectives.textContent = `${completedCount} / ${objectiveCount}`;
     elements.score.textContent = String(state.adjacencyScore);
     elements.continueButton.hidden = !completed;
+    elements.continueLabel.textContent = gameWon ? "Play again" : "Continue building";
     elements.retryButton.hidden = completed;
     elements.dialog.showModal();
   }
@@ -2042,7 +2141,28 @@ function updateGameHud(state) {
   const scoreMeter = requireElement("#score-meter", HTMLElement);
   const scoreMeterFill = requireElement("#score-meter-fill", HTMLElement);
   const scoreSummary = requireElement("#score-summary", HTMLElement);
+  const gameStatusDisplay = requireElement("#game-status-display", HTMLElement);
+  const gameStatusLabel = requireElement("#game-status-label", HTMLElement);
+  const pauseButton = requireElement("#game-pause-button", HTMLButtonElement);
+  const resumeButton = requireElement("#game-resume-button", HTMLButtonElement);
+  const restartButton = requireElement("#game-restart-button", HTMLButtonElement);
   const scoreProgress = Math.min(state.score, scoreTarget);
+  const statusLabels = {
+    [GAME_STATUS.PLAYING]: "Playing",
+    [GAME_STATUS.PAUSED]: "Paused",
+    [GAME_STATUS.LEVEL_COMPLETED]: "Level completed",
+    [GAME_STATUS.GAME_WON]: "Game won",
+    [GAME_STATUS.GAME_OVER]: "Game over",
+  };
+  const canPause = state.status === GAME_STATUS.PLAYING
+    || state.status === GAME_STATUS.PAUSED;
+  gameStatusDisplay.dataset.state = state.status;
+  gameStatusLabel.textContent = statusLabels[state.status];
+  pauseButton.hidden = state.status !== GAME_STATUS.PLAYING;
+  resumeButton.hidden = state.status !== GAME_STATUS.PAUSED;
+  pauseButton.disabled = state.status !== GAME_STATUS.PLAYING;
+  resumeButton.disabled = state.status !== GAME_STATUS.PAUSED;
+  restartButton.disabled = !canPause;
   requireElement("#level-badge", HTMLElement).textContent =
     `LEVEL ${String(state.level.levelNumber).padStart(2, "0")}`;
   requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
@@ -2316,17 +2436,23 @@ function initializeMenu(game) {
         showGame();
         break;
       case "retry":
-        if (game.completionElements.dialog.open) {
-          game.completionElements.dialog.close();
-        }
-        selectedLevel = game.state.levelId;
-        showGame();
+        game.restart();
+        break;
+      case "pause":
+        game.pause();
+        break;
+      case "resume":
+        game.resume();
+        break;
+      case "restart":
+        game.restart();
         break;
       case "close-dialog":
         target.closest("dialog")?.close();
         break;
       case "home":
         event.preventDefault();
+        game.pause();
         game.stop();
         if (game.completionElements.dialog.open) {
           game.completionElements.dialog.close();
@@ -2405,6 +2531,7 @@ const completionElements = {
   objectives: requireElement("#completion-objectives", HTMLElement),
   score: requireElement("#completion-score", HTMLElement),
   continueButton: requireElement("#continue-after-completion", HTMLButtonElement),
+  continueLabel: requireElement("#completion-action-label", HTMLElement),
   retryButton: requireElement("#retry-after-timeout", HTMLButtonElement),
 };
 const game = new Game(

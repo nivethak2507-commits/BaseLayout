@@ -166,6 +166,11 @@
           <div class="world-footer">
             <span><span class="key-hint">TAP / CLICK</span> a tile to select or place <span class="key-hint key-hint-secondary">ARROWS + ENTER</span> keyboard controls</span>
             <span class="world-footer-right">
+              <span class="game-control-buttons" role="group" aria-label="Game controls">
+                <button id="game-pause-button" class="game-control-button" type="button" data-action="pause" aria-label="Pause game">Pause</button>
+                <button id="game-resume-button" class="game-control-button" type="button" data-action="resume" aria-label="Resume game" hidden>Resume</button>
+                <button id="game-restart-button" class="game-control-button" type="button" data-action="restart">Restart</button>
+              </span>
               <button class="return-button" type="button" data-action="home">← Main menu</button>
               <span>MAP SIZE <strong>18 × 12</strong></span>
             </span>
@@ -181,9 +186,9 @@
               </div>
               <span id="level-badge" class="level-badge">LEVEL 01</span>
             </div>
-            <div class="settlement-status">
+            <div id="game-status-display" class="settlement-status" data-state="playing" role="status" aria-live="polite">
               <span class="status-dot" aria-hidden="true"></span>
-              <span>Outpost established</span>
+              <span id="game-status-label">Playing</span>
             </div>
             <div class="card-divider"></div>
             <section class="score-summary" id="score-summary" aria-label="Score summary">
@@ -320,7 +325,7 @@
           </div>
         </div>
         <button id="continue-after-completion" class="dialog-primary" type="button">
-          Continue building <span>→</span>
+          <span id="completion-action-label">Continue building</span><span aria-hidden="true">→</span>
         </button>
         <button id="retry-after-timeout" class="dialog-primary" type="button" data-action="retry" hidden>
           Retry Level <span>↻</span>

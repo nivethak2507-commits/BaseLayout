@@ -236,6 +236,11 @@ button {
   outline-offset: 3px;
 }
 
+.game-control-button:focus-visible {
+  outline: 2px solid #e2f5ae;
+  outline-offset: 2px;
+}
+
 .button-icon {
   width: 24px;
   display: inline-grid;
@@ -944,7 +949,7 @@ button {
   filter: brightness(1.08);
 }
 
-.dialog-primary span {
+.dialog-primary > span:last-child {
   font-size: 15px;
 }
 
@@ -976,6 +981,11 @@ button {
 
 .completion-dialog.timed-out .completion-stats strong {
   color: #ffbf91;
+}
+
+.completion-dialog.game-won .completion-emblem {
+  border-color: #b6d681;
+  background: #34472e;
 }
 
 .completion-dialog > .eyebrow {
@@ -1598,6 +1608,34 @@ button {
   gap: 18px;
 }
 
+.game-control-buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.game-control-button {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid #40533b;
+  border-radius: 5px;
+  background: #202c22;
+  color: #c4d0c4;
+  font-family: var(--mono);
+  font-size: 8px;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.game-control-button:hover:not(:disabled) {
+  border-color: #89a95d;
+  background: #2b3b2b;
+  color: #e4f2c9;
+}
+
+.game-control-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
 .world-footer-right strong {
   margin-left: 6px;
   color: #c8d3c8;
@@ -1649,6 +1687,31 @@ button {
   margin-bottom: 17px;
   color: #bdc9bd;
   font-size: 11px;
+}
+
+.settlement-status[data-state="paused"] {
+  color: #f0c16d;
+}
+
+.settlement-status[data-state="paused"] .status-dot {
+  animation: none;
+  background: #f0c16d;
+  box-shadow: none;
+}
+
+.settlement-status[data-state="level-completed"],
+.settlement-status[data-state="game-won"] {
+  color: #d3eb9a;
+}
+
+.settlement-status[data-state="game-over"] {
+  color: #ff9a79;
+}
+
+.settlement-status[data-state="game-over"] .status-dot {
+  animation: none;
+  background: #ff9a79;
+  box-shadow: none;
 }
 
 .settlement-status .status-dot {
@@ -2623,11 +2686,18 @@ body.reduce-motion *::after {
 }
 
 @media (max-width: 640px) {
+  .world-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
   .sidebar {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .return-button,
+  .game-control-button,
   .tutorial-button,
   .tutorial-skip,
   .completion-menu {
