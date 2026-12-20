@@ -253,6 +253,10 @@ class GameState {
         this.blockerRouteCells.add(`${cell.column},${cell.row}`);
       }
     }
+    this.grid = Array.from(
+      { length: this.rows },
+      () => Array(this.columns).fill(null),
+    );
     this.elapsedTime = 0;
     this.timeRemaining = level.timeLimitSeconds ?? null;
     this.activeBuilding = null;
@@ -282,6 +286,26 @@ class GameState {
       };
     });
     this.resources = { ...level.startingResources };
+
+    for (const building of this.buildings) {
+      if (!this.isFootprintAvailable(
+        building.column,
+        building.row,
+        building.columns,
+        building.rows,
+      )) {
+        throw new Error(`Starting ${this.getBuildingLabel(building.type)} collides with blocked or occupied cells in ${level.name}.`);
+      }
+      this.occupyBuilding(building);
+    }
+
+    for (const blocker of this.movingBlockers) {
+      const currentCell = blocker.path[blocker.pathIndex];
+      if (!this.canBlockerEnter(blocker, currentCell)) {
+        throw new Error(`${blocker.name} starts on blocked or occupied cells in ${level.name}.`);
+      }
+      this.occupyBlocker(blocker, currentCell);
+    }
   }
 
   update(deltaTime) {
@@ -322,8 +346,15 @@ class GameState {
       blocker.elapsed += deltaTime;
       while (blocker.path.length > 1 && blocker.elapsed >= blocker.movementInterval) {
         blocker.elapsed -= blocker.movementInterval;
-        blocker.pathIndex = (blocker.pathIndex + 1) % blocker.path.length;
-        blockerMoved = true;
+        const nextPathIndex = (blocker.pathIndex + 1) % blocker.path.length;
+        const nextCell = blocker.path[nextPathIndex];
+        if (this.canBlockerEnter(blocker, nextCell)) {
+          const currentCell = blocker.path[blocker.pathIndex];
+          this.clearBlocker(currentCell, blocker);
+          blocker.pathIndex = nextPathIndex;
+          this.occupyBlocker(blocker, nextCell);
+          blockerMoved = true;
+        }
       }
     }
     return produced || blockerMoved || timerChanged;
@@ -334,12 +365,57 @@ class GameState {
     this.ambientMotion = ambientMotion;
   }
 
+  getGridOccupant(column, row) {
+    if (column < 0 || row < 0 || column >= this.columns || row >= this.rows) {
+      return null;
+    }
+    return this.grid[row][column];
+  }
+
+  occupyBuilding(building) {
+    for (let row = building.row; row < building.row + building.rows; row += 1) {
+      for (let column = building.column; column < building.column + building.columns; column += 1) {
+        this.grid[row][column] = { building };
+      }
+    }
+  }
+
+  occupyBlocker(blocker, cell) {
+    this.grid[cell.row][cell.column] = { blocker };
+  }
+
+  clearBlocker(cell, blocker) {
+    const occupant = this.getGridOccupant(cell.column, cell.row);
+    if (occupant?.blocker === blocker) {
+      this.grid[cell.row][cell.column] = null;
+    }
+  }
+
+  isFootprintAvailable(column, row, columns, rows) {
+    for (let y = row; y < row + rows; y += 1) {
+      for (let x = column; x < column + columns; x += 1) {
+        if (!this.isCellBuildable(x, y) || this.getGridOccupant(x, y)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  canBlockerEnter(blocker, cell) {
+    if (cell.column < 0
+      || cell.row < 0
+      || cell.column >= this.columns
+      || cell.row >= this.rows
+      || this.getTerrainAt(cell.column, cell.row) !== "grass") {
+      return false;
+    }
+    const occupant = this.getGridOccupant(cell.column, cell.row);
+    return !occupant || occupant.blocker === blocker;
+  }
+
   getBuildingAt(column, row) {
-    return this.buildings.find((building) =>
-      column >= building.column
-      && column < building.column + building.columns
-      && row >= building.row
-      && row < building.row + building.rows);
+    return this.getGridOccupant(column, row)?.building || null;
   }
 
   getTerrainAt(column, row) {
@@ -347,10 +423,7 @@ class GameState {
   }
 
   getMovingBlockerAt(column, row) {
-    return this.movingBlockers.find((blocker) => {
-      const position = blocker.path[blocker.pathIndex];
-      return position.column === column && position.row === row;
-    });
+    return this.getGridOccupant(column, row)?.blocker || null;
   }
 
   getNextBlockerCell(blocker) {
@@ -370,7 +443,7 @@ class GameState {
     let available = 0;
     for (let row = 0; row < this.rows; row += 1) {
       for (let column = 0; column < this.columns; column += 1) {
-        if (this.isCellBuildable(column, row) && !this.getBuildingAt(column, row)) {
+        if (this.isCellBuildable(column, row) && !this.getGridOccupant(column, row)) {
           available += 1;
         }
       }
@@ -404,9 +477,12 @@ class GameState {
           }
           return `${definition.label} overlaps impassable terrain. Choose open plots.`;
         }
-        const building = this.getBuildingAt(x, y);
-        if (building) {
-          return `${definition.label} overlaps the ${this.getBuildingLabel(building.type)}. Choose clear cells.`;
+        const occupant = this.getGridOccupant(x, y);
+        if (occupant?.building) {
+          return `${definition.label} overlaps the ${this.getBuildingLabel(occupant.building.type)}. Choose clear cells.`;
+        }
+        if (occupant?.blocker) {
+          return `${occupant.blocker.name} blocks this plot. Choose another open plot.`;
         }
       }
     }
@@ -559,7 +635,7 @@ class GameState {
     for (const [resource, amount] of Object.entries(definition.cost)) {
       this.resources[resource] -= amount;
     }
-    this.buildings.push({
+    const building = {
       type,
       category: definition.category,
       column: cell.column,
@@ -567,7 +643,9 @@ class GameState {
       columns: definition.columns,
       rows: definition.rows,
       productionElapsed: 0,
-    });
+    };
+    this.buildings.push(building);
+    this.occupyBuilding(building);
     this.adjacencyScore += adjacency.score;
     this.score += adjacency.score;
     const alreadyComplete = this.levelCompleted;
