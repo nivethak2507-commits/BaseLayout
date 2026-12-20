@@ -2,6 +2,9 @@
 
 const BOARD_COLUMNS = 18;
 const BOARD_ROWS = 12;
+const BUILDING_POP_SECONDS = 0.36;
+const PLACEMENT_RING_SECONDS = 0.48;
+const ADJACENCY_EFFECT_SECONDS = 1.05;
 
 const BUILDING_CATEGORIES = Object.freeze({
   residential: { label: "Residential" },
@@ -249,12 +252,19 @@ class GameState {
         }
       }
     }
-    this.movingBlockers = (level.movingBlockers || []).map((blocker) => ({
-      ...blocker,
-      path: blocker.path.map((cell) => ({ ...cell })),
-      pathIndex: 0,
-      elapsed: 0,
-    }));
+    this.movingBlockers = (level.movingBlockers || []).map((blocker) => {
+      const path = blocker.path.map((cell) => ({ ...cell }));
+      const routeCells = [...new Map(
+        path.map((cell) => [`${cell.column},${cell.row}`, cell]),
+      ).values()];
+      return {
+        ...blocker,
+        path,
+        routeCells,
+        pathIndex: 0,
+        elapsed: 0,
+      };
+    });
     this.blockerRouteCells = new Set();
     for (const blocker of this.movingBlockers) {
       for (const cell of blocker.path) {
@@ -265,6 +275,7 @@ class GameState {
       { length: this.rows },
       () => Array(this.columns).fill(null),
     );
+    this.visualEffects = [];
     this.elapsedTime = 0;
     this.timeRemaining = level.timeLimitSeconds ?? null;
     this.activeBuilding = null;
@@ -326,8 +337,25 @@ class GameState {
     return this.buildingPoints + this.bonusPoints;
   }
 
+  addVisualEffect(effect) {
+    if (!this.ambientMotion) {
+      return;
+    }
+
+    this.visualEffects.push({ ...effect, startedAt: this.elapsedTime });
+    if (this.visualEffects.length > 16) {
+      this.visualEffects.shift();
+    }
+  }
+
   update(deltaTime) {
     this.elapsedTime += deltaTime;
+    for (let index = this.visualEffects.length - 1; index >= 0; index -= 1) {
+      if (this.elapsedTime - this.visualEffects[index].startedAt
+        >= this.visualEffects[index].duration) {
+        this.visualEffects.splice(index, 1);
+      }
+    }
     let produced = false;
     let timerChanged = false;
 
@@ -661,9 +689,18 @@ class GameState {
       columns: definition.columns,
       rows: definition.rows,
       productionElapsed: 0,
+      animationStartedAt: this.elapsedTime,
     };
     this.buildings.push(building);
     this.occupyBuilding(building);
+    this.addVisualEffect({
+      type: "placement",
+      column: building.column,
+      row: building.row,
+      columns: building.columns,
+      rows: building.rows,
+      duration: PLACEMENT_RING_SECONDS,
+    });
     this.buildingPoints += BUILDING_PLACEMENT_POINTS;
     this.adjacencyScore += adjacency.score;
     const alreadyComplete = this.levelCompleted;
@@ -675,6 +712,24 @@ class GameState {
     }
     const objectivePoints = newlyCompletedObjectives.length * this.level.objectiveReward;
     this.objectivePoints += objectivePoints;
+    if (adjacency.score > 0) {
+      this.addVisualEffect({
+        type: "adjacency",
+        column: building.column,
+        row: building.row,
+        columns: building.columns,
+        rows: building.rows,
+        points: adjacency.score,
+        targets: [building, ...adjacency.bonuses.map(({ building: neighbor }) => neighbor)]
+          .map(({ column: targetColumn, row: targetRow, columns, rows }) => ({
+            column: targetColumn,
+            row: targetRow,
+            columns,
+            rows,
+          })),
+        duration: ADJACENCY_EFFECT_SECONDS,
+      });
+    }
     this.levelCompleted = objectives.length > 0
       && objectives.every((objective) => objective.complete);
 
@@ -780,6 +835,7 @@ class BoardRenderer {
       this.drawGrid();
     }
     this.drawBuildings();
+    this.drawVisualEffects();
     this.drawCellHighlights();
   }
 
@@ -884,17 +940,19 @@ class BoardRenderer {
     for (const blocker of state.movingBlockers) {
       const current = blocker.path[blocker.pathIndex];
       const next = state.getNextBlockerCell(blocker);
-      const routeCells = new Set(blocker.path.map((cell) => `${cell.column},${cell.row}`));
+      const pulse = state.ambientMotion
+        ? (Math.sin(state.elapsedTime * 4) + 1) / 2
+        : 0.5;
 
       context.save();
-      for (const routeCell of routeCells) {
-        const [column, row] = routeCell.split(",").map(Number);
+      for (const routeCell of blocker.routeCells) {
+        const { column, row } = routeCell;
         const x = left + column * tileSize;
         const y = top + row * tileSize;
         const isCurrent = column === current.column && row === current.row;
         const isNext = column === next.column && row === next.row;
         context.fillStyle = isCurrent
-          ? "rgb(199 83 63 / 68%)"
+          ? `rgb(199 83 63 / ${64 + pulse * 8}%)`
           : isNext
             ? "rgb(233 183 94 / 36%)"
             : "rgb(224 182 103 / 14%)";
@@ -905,19 +963,34 @@ class BoardRenderer {
         context.strokeRect(x + 3, y + 3, tileSize - 6, tileSize - 6);
       }
 
-      const currentX = left + current.column * tileSize;
-      const currentY = top + current.row * tileSize;
-      const direction = next.column >= current.column ? "→" : "←";
+      const progress = state.ambientMotion && state.canBlockerEnter(blocker, next)
+        ? Math.max(0, Math.min(blocker.elapsed / blocker.movementInterval, 1))
+        : 0;
+      const markerColumn = current.column + (next.column - current.column) * progress + 0.5;
+      const markerRow = current.row + (next.row - current.row) * progress + 0.5;
+      const markerX = left + markerColumn * tileSize;
+      const markerY = top + markerRow * tileSize;
+      const direction = next.column > current.column
+        ? "→"
+        : next.column < current.column
+          ? "←"
+          : next.row > current.row
+            ? "↓"
+            : "↑";
+      const markerRadius = Math.max(4, tileSize * 0.27);
       context.setLineDash([]);
+      context.beginPath();
+      context.arc(markerX, markerY, markerRadius, 0, Math.PI * 2);
+      context.fillStyle = "#c7533f";
+      context.fill();
+      context.strokeStyle = "#ffb18e";
+      context.lineWidth = 1.5;
+      context.stroke();
       context.fillStyle = "#fff0d6";
-      context.font = `600 ${Math.max(10, tileSize * 0.46)}px 'DM Mono', Consolas, monospace`;
+      context.font = `600 ${Math.max(9, tileSize * 0.4)}px 'DM Mono', Consolas, monospace`;
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.fillText(
-        direction,
-        currentX + tileSize / 2,
-        currentY + tileSize / 2,
-      );
+      context.fillText(direction, markerX, markerY);
       context.restore();
     }
   }
@@ -948,15 +1021,35 @@ class BoardRenderer {
   drawCellHighlights() {
     const { context, state } = this;
     const { tileSize, left, top } = this.getMapBounds();
+    const focusCell = state.previewCell || state.hoveredCell || state.selectedCell;
+    const pulse = state.ambientMotion
+      ? (Math.sin(state.elapsedTime * 5) + 1) / 2
+      : 0.5;
+
+    if (state.showGrid && focusCell) {
+      context.fillStyle = "rgb(194 229 130 / 4%)";
+      context.fillRect(
+        left + focusCell.column * tileSize,
+        top,
+        tileSize,
+        state.rows * tileSize,
+      );
+      context.fillRect(
+        left,
+        top + focusCell.row * tileSize,
+        state.columns * tileSize,
+        tileSize,
+      );
+    }
 
     if (state.activeBuilding && state.previewCell) {
       this.drawPlacementPreview(state.activeBuilding, state.previewCell);
     } else if (state.hoveredCell) {
       const x = left + state.hoveredCell.column * tileSize;
       const y = top + state.hoveredCell.row * tileSize;
-      context.fillStyle = "rgb(194 229 130 / 16%)";
+      context.fillStyle = `rgb(194 229 130 / ${14 + pulse * 4}%)`;
       context.fillRect(x, y, tileSize, tileSize);
-      context.strokeStyle = "rgb(218 244 164 / 84%)";
+      context.strokeStyle = `rgb(218 244 164 / ${72 + pulse * 20}%)`;
       context.lineWidth = 1.5;
       context.strokeRect(x + 1, y + 1, tileSize - 2, tileSize - 2);
     }
@@ -964,7 +1057,7 @@ class BoardRenderer {
     if (state.selectedCell) {
       const x = left + state.selectedCell.column * tileSize;
       const y = top + state.selectedCell.row * tileSize;
-      context.strokeStyle = "#f4e3a7";
+      context.strokeStyle = `rgb(244 227 167 / ${82 + pulse * 18}%)`;
       context.lineWidth = 2;
       context.strokeRect(x + 3, y + 3, tileSize - 6, tileSize - 6);
       context.fillStyle = "#f4e3a7";
@@ -985,6 +1078,9 @@ class BoardRenderer {
     const y = top + cell.row * tileSize;
     const width = definition.columns * tileSize;
     const height = definition.rows * tileSize;
+    const pulse = state.ambientMotion
+      ? (Math.sin(state.elapsedTime * 6) + 1) / 2
+      : 0.5;
 
     context.save();
     context.beginPath();
@@ -999,10 +1095,12 @@ class BoardRenderer {
       rows: definition.rows,
     });
     context.globalAlpha = 1;
-    context.fillStyle = valid ? "rgb(194 229 130 / 18%)" : "rgb(238 93 76 / 30%)";
+    context.fillStyle = valid
+      ? `rgb(194 229 130 / ${16 + pulse * 4}%)`
+      : "rgb(238 93 76 / 30%)";
     context.fillRect(x, y, width, height);
     context.strokeStyle = valid ? "#d4f49a" : "#ff8c76";
-    context.lineWidth = 2;
+    context.lineWidth = valid ? 1.8 + pulse * 0.6 : 2;
     context.strokeRect(x + 1, y + 1, width - 2, height - 2);
 
     if (!valid) {
@@ -1040,13 +1138,147 @@ class BoardRenderer {
     context.restore();
   }
 
-  drawBuildings() {
-    for (const building of this.state.buildings) {
-      if (building.type === "command") {
-        this.drawCommandPost(building);
-      } else {
-        this.drawPlacedBuilding(building);
+  drawVisualEffects() {
+    const { context, state } = this;
+    if (!state.ambientMotion || state.visualEffects.length === 0) {
+      return;
+    }
+
+    const { tileSize, left, top } = this.getMapBounds();
+    const mapRight = left + state.columns * tileSize;
+    const mapBottom = top + state.rows * tileSize;
+
+    for (const effect of state.visualEffects) {
+      const progress = Math.min(
+        (state.elapsedTime - effect.startedAt) / effect.duration,
+        1,
+      );
+      const opacity = 1 - progress;
+      const x = left + effect.column * tileSize;
+      const y = top + effect.row * tileSize;
+      const width = effect.columns * tileSize;
+      const height = effect.rows * tileSize;
+
+      context.save();
+      if (effect.type === "placement") {
+        const expansion = tileSize * 0.36 * progress;
+        context.globalAlpha = opacity * 0.8;
+        context.strokeStyle = "#d7f294";
+        context.lineWidth = Math.max(1, tileSize * 0.05);
+        context.strokeRect(
+          x - expansion,
+          y - expansion,
+          width + expansion * 2,
+          height + expansion * 2,
+        );
+        context.restore();
+        continue;
       }
+
+      context.globalAlpha = opacity;
+      const originX = x + width / 2;
+      const originY = y + height / 2;
+      context.strokeStyle = "rgb(244 216 142)";
+      context.lineWidth = Math.max(1, tileSize * 0.045);
+      context.setLineDash([Math.max(2, tileSize * 0.12), Math.max(2, tileSize * 0.1)]);
+      for (let index = 1; index < effect.targets.length; index += 1) {
+        const target = effect.targets[index];
+        const targetX = left + (target.column + target.columns / 2) * tileSize;
+        const targetY = top + (target.row + target.rows / 2) * tileSize;
+        context.beginPath();
+        context.moveTo(originX, originY);
+        context.lineTo(targetX, targetY);
+        context.stroke();
+      }
+      context.setLineDash([]);
+
+      for (let index = 0; index < effect.targets.length; index += 1) {
+        const target = effect.targets[index];
+        const targetX = left + target.column * tileSize;
+        const targetY = top + target.row * tileSize;
+        const targetWidth = target.columns * tileSize;
+        const targetHeight = target.rows * tileSize;
+        const inset = Math.min(3, tileSize * 0.08);
+        context.globalAlpha = opacity * (index === 0 ? 0.9 : 0.68);
+        context.fillStyle = "rgb(243 211 130 / 10%)";
+        context.fillRect(
+          targetX + inset,
+          targetY + inset,
+          targetWidth - inset * 2,
+          targetHeight - inset * 2,
+        );
+        context.strokeStyle = index === 0 ? "#f5dc9a" : "#dfc47b";
+        context.lineWidth = Math.max(1, tileSize * 0.04);
+        context.strokeRect(
+          targetX + inset,
+          targetY + inset,
+          targetWidth - inset * 2,
+          targetHeight - inset * 2,
+        );
+      }
+
+      const label = `+${effect.points} ADJ`;
+      context.font = `600 ${Math.max(10, tileSize * 0.3)}px 'DM Mono', Consolas, monospace`;
+      const labelWidth = context.measureText(label).width + 14;
+      const labelHeight = 19;
+      const labelX = Math.max(
+        left,
+        Math.min(originX - labelWidth / 2, mapRight - labelWidth),
+      );
+      const labelY = Math.max(
+        top + 2,
+        Math.min(originY - tileSize * (0.65 + progress * 0.7), mapBottom - labelHeight),
+      );
+      context.globalAlpha = opacity;
+      context.fillStyle = "rgb(28 36 25)";
+      context.fillRect(labelX, labelY, labelWidth, labelHeight);
+      context.strokeStyle = "#e8d08e";
+      context.lineWidth = 1;
+      context.strokeRect(labelX + 0.5, labelY + 0.5, labelWidth - 1, labelHeight - 1);
+      context.fillStyle = "#fff0bc";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, labelX + labelWidth / 2, labelY + labelHeight / 2);
+      context.restore();
+    }
+  }
+
+  drawBuildings() {
+    const { context, state } = this;
+    const { tileSize, left, top } = this.getMapBounds();
+    for (const building of state.buildings) {
+      if (!state.ambientMotion || building.animationStartedAt === undefined) {
+        this.drawBuilding(building);
+        continue;
+      }
+
+      const animationAge = state.elapsedTime - building.animationStartedAt;
+      const progress = Math.min(animationAge / BUILDING_POP_SECONDS, 1);
+      if (progress >= 1) {
+        this.drawBuilding(building);
+        continue;
+      }
+
+      const eased = 1 - (1 - progress) ** 3;
+      const scale = 0.84 + 0.16 * eased;
+      const centerX = left + (building.column + building.columns / 2) * tileSize;
+      const centerY = top + (building.row + building.rows / 2) * tileSize;
+
+      context.save();
+      context.globalAlpha = 0.58 + eased * 0.42;
+      context.translate(centerX, centerY);
+      context.scale(scale, scale);
+      context.translate(-centerX, -centerY);
+      this.drawBuilding(building);
+      context.restore();
+    }
+  }
+
+  drawBuilding(building) {
+    if (building.type === "command") {
+      this.drawCommandPost(building);
+    } else {
+      this.drawPlacedBuilding(building);
     }
   }
 
@@ -1993,6 +2225,10 @@ function initializeMenu(game) {
   const buildOptions = requireElement("#build-options", HTMLElement);
   let selectedLevel = "training-base";
   let selectedCategory = "residential";
+
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    motionSetting.checked = false;
+  }
 
   renderBuildingOptions(selectedCategory, buildOptions);
 
