@@ -1760,6 +1760,13 @@ button {
   letter-spacing: 0.1em;
 }
 
+.tutorial-title {
+  margin: 0 0 5px;
+  color: #e2e9df;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .tutorial-message {
   margin: 0;
   color: #c1ccc0;

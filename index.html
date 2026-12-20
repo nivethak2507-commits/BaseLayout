@@ -189,7 +189,7 @@
             </div>
             <div class="stat-row">
               <span>Buildable area</span>
-              <strong>216 <span class="stat-unit">tiles</span></strong>
+              <strong><span id="buildable-area">216</span> <span class="stat-unit">tiles</span></strong>
             </div>
             <div class="stat-row">
               <span>Defense rating</span>
@@ -225,24 +225,28 @@
             </div>
           </section>
 
-          <section id="training-objectives-card" class="side-card training-objectives-card" aria-label="Training objectives" hidden>
+          <section id="level-objectives-card" class="side-card training-objectives-card" aria-label="Level objectives" hidden>
             <div class="objective-heading">
               <div>
-                <p class="eyebrow">RELAXED TRAINING</p>
-                <h2 id="tutorial-title">Choose a building</h2>
+                <p id="objectives-eyebrow" class="eyebrow">RELAXED TRAINING</p>
+                <h2 id="objectives-title">Training Base</h2>
               </div>
               <span id="objective-progress" class="objective-progress">0 / 3</span>
             </div>
-            <p id="tutorial-step" class="tutorial-step">STEP 1 OF 5</p>
-            <p id="tutorial-message" class="tutorial-message">Select House from the Residential building panel to begin.</p>
-            <div class="tutorial-controls">
-              <button id="tutorial-continue" class="tutorial-button" type="button" hidden>Continue</button>
-              <button id="tutorial-skip" class="tutorial-skip" type="button">Skip tutorial</button>
+            <div id="training-tutorial">
+              <p id="tutorial-step" class="tutorial-step">STEP 1 OF 5</p>
+              <h3 id="tutorial-title" class="tutorial-title">Choose a building</h3>
+              <p id="tutorial-message" class="tutorial-message">Select House from the Residential building panel to begin.</p>
+              <div class="tutorial-controls">
+                <button id="tutorial-continue" class="tutorial-button" type="button" hidden>Continue</button>
+                <button id="tutorial-skip" class="tutorial-skip" type="button">Skip tutorial</button>
+              </div>
+              <p class="objective-intro">No timer or moving blockers. Take your time and experiment.</p>
             </div>
-            <p class="objective-intro">No timer or moving blockers. Take your time and experiment.</p>
+            <p id="objective-level-hint" class="objective-intro" hidden></p>
             <p class="objective-label">LEVEL OBJECTIVES</p>
             <ol id="level-objectives" class="objective-list"></ol>
-            <p id="objectives-complete" class="objectives-complete" hidden>All training objectives complete. Your base is ready to grow.</p>
+            <p id="objectives-complete" class="objectives-complete" hidden></p>
           </section>
 
           <section id="general-next-step-card" class="side-card next-step-card">
@@ -265,7 +269,7 @@
         aria-describedby="completion-description"
       >
         <div class="completion-emblem" aria-hidden="true">✓</div>
-        <p class="eyebrow">LEVEL 1 · TRAINING BASE</p>
+        <p id="completion-level-label" class="eyebrow">LEVEL COMPLETE</p>
         <h2 id="completion-title">Training Base complete!</h2>
         <p id="completion-description" class="dialog-intro">
           You completed every building and adjacency objective. Your settlement is ready to grow.
@@ -273,7 +277,7 @@
         <div class="completion-stats">
           <div>
             <span>Objectives</span>
-            <strong>3 / 3</strong>
+            <strong id="completion-objectives">3 / 3</strong>
           </div>
           <div>
             <span>Adjacency score</span>
@@ -321,7 +325,7 @@
             <span class="level-number">02</span>
             <span class="level-details">
               <strong>Advanced Strategy</strong>
-              <small>Stretch a lean stockpile, defend your outpost, and plan each build.</small>
+              <small>Navigate blocked ridge and marsh plots, stretch supplies, and plan every adjacency.</small>
               <span class="level-difficulty">
                 <span class="difficulty-label">Difficulty</span>
                 <strong>Advanced</strong>

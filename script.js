@@ -162,13 +162,21 @@ const LEVELS = Object.freeze({
   }),
   "advanced-strategy": Object.freeze({
     name: "Advanced Strategy",
-    description: "Stretch a lean stockpile, defend your outpost, and plan each build.",
+    description: "Navigate blocked ridge and marsh plots, stretch supplies, and plan every adjacency.",
     difficulty: "Advanced",
-    startingResources: Object.freeze({ timber: 85, stone: 55, rations: 40 }),
+    startingResources: Object.freeze({ timber: 110, stone: 80, rations: 40 }),
     startingBuildings: Object.freeze([
       { type: "command", column: 8, row: 5 },
       { type: "farm", column: 3, row: 8 },
       { type: "watchtower", column: 13, row: 4 },
+    ]),
+    blockedZones: Object.freeze([
+      { column: 0, row: 0, columns: 3, rows: 8, terrain: "ridge" },
+      { column: 4, row: 0, columns: 4, rows: 2, terrain: "ridge" },
+      { column: 15, row: 0, columns: 3, rows: 4, terrain: "marsh" },
+      { column: 7, row: 10, columns: 4, rows: 2, terrain: "ridge" },
+      { column: 16, row: 6, columns: 2, rows: 6, terrain: "marsh" },
+      { column: 12, row: 10, columns: 3, rows: 2, terrain: "ridge" },
     ]),
   }),
 });
@@ -190,6 +198,14 @@ class GameState {
     this.level = level;
     this.columns = BOARD_COLUMNS;
     this.rows = BOARD_ROWS;
+    this.blockedCells = new Map();
+    for (const zone of level.blockedZones || []) {
+      for (let row = zone.row; row < zone.row + zone.rows; row += 1) {
+        for (let column = zone.column; column < zone.column + zone.columns; column += 1) {
+          this.blockedCells.set(`${column},${row}`, zone.terrain);
+        }
+      }
+    }
     this.elapsedTime = 0;
     this.activeBuilding = null;
     this.selectedCell = null;
@@ -256,6 +272,30 @@ class GameState {
       && row < building.row + building.rows);
   }
 
+  getTerrainAt(column, row) {
+    return this.blockedCells.get(`${column},${row}`) || "grass";
+  }
+
+  isCellBuildable(column, row) {
+    return column >= 0
+      && row >= 0
+      && column < this.columns
+      && row < this.rows
+      && this.getTerrainAt(column, row) === "grass";
+  }
+
+  getAvailableCellCount() {
+    let available = 0;
+    for (let row = 0; row < this.rows; row += 1) {
+      for (let column = 0; column < this.columns; column += 1) {
+        if (this.isCellBuildable(column, row) && !this.getBuildingAt(column, row)) {
+          available += 1;
+        }
+      }
+    }
+    return available;
+  }
+
   getPlacementError(type, column, row) {
     const definition = BUILDING_TYPES[type];
     if (!definition) {
@@ -272,6 +312,9 @@ class GameState {
 
     for (let y = row; y < row + definition.rows; y += 1) {
       for (let x = column; x < column + definition.columns; x += 1) {
+        if (!this.isCellBuildable(x, y)) {
+          return `${definition.label} overlaps impassable terrain. Choose open plots.`;
+        }
         const building = this.getBuildingAt(x, y);
         if (building) {
           return `${definition.label} overlaps the ${this.getBuildingLabel(building.type)}. Choose clear cells.`;
@@ -358,6 +401,54 @@ class GameState {
     ];
   }
 
+  getAdvancedObjectives() {
+    if (this.levelId !== "advanced-strategy") {
+      return [];
+    }
+
+    const house = this.buildings.find((building) => building.type === "house");
+    const quarry = this.buildings.find((building) => building.type === "quarry");
+    const barracks = this.buildings.find((building) => building.type === "barracks");
+    const houseBesideFarm = house
+      && this.getAdjacentBuildings("house", house.column, house.row)
+        .some((building) => building.type === "farm");
+    const quarryBesideWatchtower = quarry
+      && this.getAdjacentBuildings("quarry", quarry.column, quarry.row)
+        .some((building) => building.type === "watchtower");
+    const barracksBesideQuarry = barracks
+      && this.getAdjacentBuildings("barracks", barracks.column, barracks.row)
+        .some((building) => building.type === "quarry");
+
+    return [
+      {
+        id: "house-adjacent-to-farm",
+        label: "Place a House beside the starting Farm",
+        complete: Boolean(houseBesideFarm),
+      },
+      {
+        id: "quarry-adjacent-to-watchtower",
+        label: "Place a Quarry beside the Watchtower",
+        complete: Boolean(quarryBesideWatchtower),
+      },
+      {
+        id: "barracks-adjacent-to-quarry",
+        label: "Place a Barracks touching the Quarry",
+        complete: Boolean(barracksBesideQuarry),
+      },
+      {
+        id: "advanced-adjacency-score",
+        label: "Reach 12 adjacency points",
+        complete: this.adjacencyScore >= 12,
+      },
+    ];
+  }
+
+  getLevelObjectives() {
+    return this.levelId === "training-base"
+      ? this.getTrainingObjectives()
+      : this.getAdvancedObjectives();
+  }
+
   canAffordBuilding(type) {
     const definition = BUILDING_TYPES[type];
     return Boolean(definition)
@@ -387,10 +478,9 @@ class GameState {
     this.adjacencyScore += adjacency.score;
     this.score += adjacency.score;
     const alreadyComplete = this.levelCompleted;
-    if (this.levelId === "training-base") {
-      this.levelCompleted = this.getTrainingObjectives()
-        .every((objective) => objective.complete);
-    }
+    const objectives = this.getLevelObjectives();
+    this.levelCompleted = objectives.length > 0
+      && objectives.every((objective) => objective.complete);
 
     return {
       placed: true,
@@ -509,6 +599,12 @@ class BoardRenderer {
         const x = left + column * tileSize;
         const y = top + row * tileSize;
 
+        const terrain = this.state.getTerrainAt(column, row);
+        if (terrain !== "grass") {
+          this.drawBlockedTerrain(x, y, tileSize, terrain, column, row);
+          continue;
+        }
+
         context.fillStyle = colors[variation];
         context.fillRect(x, y, tileSize, tileSize);
 
@@ -533,6 +629,54 @@ class BoardRenderer {
     vignette.addColorStop(1, "rgb(9 17 11 / 32%)");
     context.fillStyle = vignette;
     context.fillRect(0, 0, width, height);
+  }
+
+  drawBlockedTerrain(x, y, tileSize, terrain, column, row) {
+    const { context } = this;
+    context.fillStyle = terrain === "marsh" ? "#294041" : "#48473c";
+    context.fillRect(x, y, tileSize, tileSize);
+
+    context.save();
+    context.beginPath();
+    context.rect(x, y, tileSize, tileSize);
+    context.clip();
+    if (terrain === "marsh") {
+      context.fillStyle = "rgb(97 133 119 / 29%)";
+      context.beginPath();
+      context.ellipse(
+        x + tileSize * 0.53,
+        y + tileSize * 0.57,
+        tileSize * 0.38,
+        tileSize * 0.2,
+        ((column + row) % 2) * 0.18,
+        0,
+        Math.PI * 2,
+      );
+      context.fill();
+      context.strokeStyle = "rgb(153 181 156 / 40%)";
+      context.beginPath();
+      context.moveTo(x + tileSize * 0.12, y + tileSize * 0.3);
+      context.quadraticCurveTo(
+        x + tileSize * 0.48,
+        y + tileSize * 0.18,
+        x + tileSize * 0.86,
+        y + tileSize * 0.3,
+      );
+      context.stroke();
+    } else {
+      context.fillStyle = "rgb(157 151 126 / 42%)";
+      context.beginPath();
+      context.moveTo(x + tileSize * 0.12, y + tileSize * 0.78);
+      context.lineTo(x + tileSize * 0.32, y + tileSize * 0.28);
+      context.lineTo(x + tileSize * 0.57, y + tileSize * 0.55);
+      context.lineTo(x + tileSize * 0.76, y + tileSize * 0.2);
+      context.lineTo(x + tileSize * 0.94, y + tileSize * 0.78);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = "rgb(206 192 155 / 38%)";
+      context.stroke();
+    }
+    context.restore();
   }
 
   drawGrid() {
@@ -1282,6 +1426,10 @@ class Game {
           this.stop();
           completionElements.title.textContent = `${state.level.name} complete!`;
           completionElements.score.textContent = String(state.adjacencyScore);
+          const objectiveCount = state.getLevelObjectives().length;
+          completionElements.objectives.textContent = `${objectiveCount} / ${objectiveCount}`;
+          completionElements.levelLabel.textContent =
+            `LEVEL ${state.levelId === "training-base" ? "1" : "2"} · ${state.level.name.toUpperCase()}`;
           completionElements.dialog.showModal();
         }
       },
@@ -1384,26 +1532,41 @@ function updateGameHud(state) {
   requireElement("#housing-capacity", HTMLElement).textContent = String(housingCapacity);
   requireElement("#defense-rating", HTMLElement).textContent = String(defense);
   requireElement("#adjacency-score", HTMLElement).textContent = String(score);
+  requireElement("#buildable-area", HTMLElement).textContent =
+    String(state.getAvailableCellCount());
   updateLevelObjectives(state);
 }
 
 function updateLevelObjectives(state) {
-  const trainingCard = requireElement("#training-objectives-card", HTMLElement);
+  const objectivesCard = requireElement("#level-objectives-card", HTMLElement);
   const nextStepCard = requireElement("#general-next-step-card", HTMLElement);
+  const tutorialPanel = requireElement("#training-tutorial", HTMLElement);
   const objectiveList = requireElement("#level-objectives", HTMLOListElement);
+  const objectiveEyebrow = requireElement("#objectives-eyebrow", HTMLElement);
+  const objectiveTitle = requireElement("#objectives-title", HTMLElement);
   const objectiveProgress = requireElement("#objective-progress", HTMLElement);
+  const levelHint = requireElement("#objective-level-hint", HTMLElement);
   const completionMessage = requireElement("#objectives-complete", HTMLElement);
-  const objectives = state.getTrainingObjectives();
+  const objectives = state.getLevelObjectives();
   const completeCount = objectives.filter((objective) => objective.complete).length;
+  const isTraining = state.levelId === "training-base";
 
-  trainingCard.hidden = state.levelId !== "training-base";
-  nextStepCard.hidden = !trainingCard.hidden;
-  if (trainingCard.hidden) {
+  objectivesCard.hidden = objectives.length === 0;
+  nextStepCard.hidden = !objectivesCard.hidden;
+  if (objectivesCard.hidden) {
     return;
   }
 
+  tutorialPanel.hidden = !isTraining;
+  levelHint.hidden = isTraining;
+  objectiveEyebrow.textContent = isTraining ? "RELAXED TRAINING" : "ADVANCED STRATEGY";
+  objectiveTitle.textContent = isTraining ? "Training Base" : "Secure the frontier";
+  levelHint.textContent = "Ridge and marsh plots are blocked. The required House, Quarry, and Barracks cost 90 Timber and 70 Stone total; save resources for them.";
   objectiveProgress.textContent = `${completeCount} / ${objectives.length}`;
-  completionMessage.hidden = completeCount !== objectives.length;
+  completionMessage.hidden = !state.levelCompleted;
+  completionMessage.textContent = isTraining
+    ? "All training objectives complete. Your base is ready to grow."
+    : "All advanced objectives complete. The frontier is secured.";
   objectiveList.replaceChildren();
   objectives.forEach((objective) => {
     const item = document.createElement("li");
@@ -1656,7 +1819,9 @@ const tutorialElements = {
 };
 const completionElements = {
   dialog: requireElement("#level-complete-dialog", HTMLDialogElement),
+  levelLabel: requireElement("#completion-level-label", HTMLElement),
   title: requireElement("#completion-title", HTMLElement),
+  objectives: requireElement("#completion-objectives", HTMLElement),
   score: requireElement("#completion-score", HTMLElement),
   continueButton: requireElement("#continue-after-completion", HTMLButtonElement),
 };
