@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101712">
+    <meta name="description" content="Plan and grow your settlement in Base Layout, a 2D browser strategy game.">
+    <title>Base Layout</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <div class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Base Layout home">
+          <span class="brand-mark" aria-hidden="true">B</span>
+          <span>BASE<span class="brand-light">LAYOUT</span></span>
+        </a>
+        <div class="topbar-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>New settlement</span>
+        </div>
+      </header>
+
+      <main class="game-layout">
+        <section class="world-panel" aria-labelledby="world-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">YOUR FRONTIER</p>
+              <h1 id="world-title">The Greenfields</h1>
+            </div>
+            <span class="map-coordinate">SECTOR 01 · 04</span>
+          </div>
+          <div class="canvas-frame">
+            <canvas
+              id="game-canvas"
+              aria-label="Overhead view of an undeveloped settlement with a central command post"
+              role="img"
+            >
+              Your browser does not support HTML Canvas.
+            </canvas>
+            <div class="map-caption" aria-hidden="true">
+              <span class="caption-marker"></span>
+              <span>SETTLEMENT ZONE</span>
+            </div>
+          </div>
+          <div class="world-footer">
+            <span><span class="key-hint">DRAG</span> to pan the map</span>
+            <span class="world-footer-right">MAP SIZE <strong>18 × 12</strong></span>
+          </div>
+        </section>
+
+        <aside class="sidebar" aria-label="Settlement information">
+          <section class="side-card overview-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">OVERVIEW</p>
+                <h2>Settlement</h2>
+              </div>
+              <span class="level-badge">LVL 01</span>
+            </div>
+            <div class="settlement-status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>Outpost established</span>
+            </div>
+            <div class="card-divider"></div>
+            <div class="stat-row">
+              <span>Population</span>
+              <strong>01 <span class="stat-unit">/ 10</span></strong>
+            </div>
+            <div class="stat-row">
+              <span>Buildable area</span>
+              <strong>216 <span class="stat-unit">tiles</span></strong>
+            </div>
+          </section>
+
+          <section class="side-card resources-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">STOCKPILE</p>
+                <h2>Resources</h2>
+              </div>
+            </div>
+            <div class="resource-row">
+              <span class="resource-icon timber-icon" aria-hidden="true">W</span>
+              <span>Timber</span>
+              <strong>120</strong>
+            </div>
+            <div class="resource-row">
+              <span class="resource-icon stone-icon" aria-hidden="true">S</span>
+              <span>Stone</span>
+              <strong>80</strong>
+            </div>
+            <div class="resource-row">
+              <span class="resource-icon food-icon" aria-hidden="true">F</span>
+              <span>Rations</span>
+              <strong>60</strong>
+            </div>
+          </section>
+
+          <section class="side-card next-step-card">
+            <span class="next-step-icon" aria-hidden="true">+</span>
+            <div>
+              <p class="eyebrow">NEXT STEP</p>
+              <h2>Make this place yours</h2>
+              <p>Your settlement is ready to grow. More tools are on the way.</p>
+            </div>
+          </section>
+
+          <p class="version-label">BASE LAYOUT <span>·</span> PRE-ALPHA</p>
+        </aside>
+      </main>
+    </div>
+  </body>
+</html>
